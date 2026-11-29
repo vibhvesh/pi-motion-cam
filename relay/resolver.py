@@ -20,6 +20,25 @@ class ResolveError(Exception):
     pass
 
 
+class _Log:
+    """Collect yt-dlp warnings/errors so the real reason (429, bot check, timeout…) reaches the log and the client."""
+    def __init__(self):
+        self.msgs = []
+
+    def debug(self, m):
+        pass
+
+    def info(self, m):
+        pass
+
+    def warning(self, m):
+        self.msgs.append(m)
+        log.warning("yt-dlp: %s", m[:300])
+
+    def error(self, m):
+        self.msgs.append(m)
+
+
 def _extract(url, client):
     import yt_dlp
     opts = {"format": f"bv*[height<={MAX_H}][protocol*=m3u8]/b[height<={MAX_H}][protocol*=m3u8]/bv*[protocol*=m3u8]/b",
@@ -28,8 +47,14 @@ def _extract(url, client):
         opts["cookiefile"] = os.environ["RELAY_YT_COOKIES"]
     if client:
         opts["extractor_args"] = {"youtube": {"player_client": [client]}}
-    with yt_dlp.YoutubeDL(opts) as y:
-        info = y.extract_info(url, download=False)
+    lg = _Log()
+    opts["logger"] = lg
+    try:
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(url, download=False)
+    except Exception as e:
+        hint = next((m for m in lg.msgs if "HTTP Error" in m or "bot" in m or "timed out" in m or "Unable" in m), "")
+        raise RuntimeError(f"{str(e)[:120]} {('[' + hint[:160] + ']') if hint else ''}") from None
     direct = info.get("url") or (info.get("requested_formats") or [{}])[0].get("url")
     return direct, info
 
