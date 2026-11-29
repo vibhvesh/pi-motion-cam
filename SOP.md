@@ -100,7 +100,9 @@ Use this to check modules against real, continuous footage, or to try an IP came
 1. **Pi dashboard → 🧪 Test → 📡 Live stream test:** pick a sample (farm barn, town crossroads, beach promenade, field highway…) or paste your URL, set *Run for* (e.g. 60–300 s), press ▶ Start. It runs in a separate low-priority process; the live camera keeps recording and results go to the temp folder, not the real logs. Telegram stays off unless ticked.
 2. **IP camera:** paste `rtsp://user:pass@<camera-ip>:554/<path>` (path from the camera's manual, e.g. `/stream1`, `/h264`, `/cam/realmonitor?channel=1&subtype=0`). The password is masked in the dashboard. RTSP is pulled over TCP.
 3. **No IP camera?** Run `./tools/rtsp_relay.sh` on the Pi and use the *RTSP test* sample `rtsp://127.0.0.1:8554/farm`. It re-publishes the barn cam as RTSP (needs `sudo apt install -y ffmpeg`).
-4. **Web app:** 📡 Stream URL plays HLS/MJPEG/mp4 links that allow CORS (the two DelDOT samples). RTSP and YouTube are refused with an explanation, because no browser can analyse them; use the dashboard for those.
+4. **Web app:** 📡 Stream URL. Samples are grouped by category. *direct* samples (DOT traffic HLS) analyse immediately. RTSP and no-CORS streams go through the hosted relay automatically (first use after idle: wait 30–60 s). YouTube: the hosted relay is blocked by YouTube, so the app shows a preview; for analysis run `./tools/relay_tunnel.sh` on the Pi/PC and paste the printed https address into *Relay server*.
+
+   Check the 🧠 badge in the header. If it shows ⚠ *motion only*, the phone's detector failed on every backend and only motion events are produced; try ⚙️ Settings → Detector backend → WASM.
 5. Draw lines/zones to match the sample scene first (🧩 Modules / ✏️ Zones use your real camera's geometry). Otherwise counters and tripwires may never be crossed.
 6. Public cams are other people's footage: use them for testing only, never record or publish them. US cams are dark roughly 05:30–17:30 IST.
 
@@ -240,11 +242,13 @@ General rules:
 | 🎥 Live shows "Camera service not running" / no stream | Header shows the service state. In 🖥️ System press Restart, or run `sudo systemctl restart pi-motion-cam`. Then check the logs (System → Show logs, or `journalctl -u pi-motion-cam -f`). Test the camera with `rpicam-hello`. Only one program can use the camera at a time. |
 | Service keeps restarting | The logs usually show a YAML error in `config.yaml` (restore `config.yaml.bak`) or a missing optional package (for example *"Module attendance needs an optional package"*: re-run the installer with `--face`). |
 | Attendance module won't start on the Pi | `face_recognition` isn't installed: run `./install.sh --face`. |
-| Web app: face models fail to load | Click **Retry loading face models**, check the connection, then hard-refresh (Ctrl+F5) or clear the site cache. Make sure the header shows **v9**. |
-| Web app: can't type a name in the unknown queue (Edge) | Fixed in v7. Hard-refresh until the header says v9 (current). |
+| Web app: face models fail to load | Click **Retry loading face models**, check the connection, then hard-refresh (Ctrl+F5) or clear the site cache. Make sure the header shows **v11**. |
+| Web app: can't type a name in the unknown queue (Edge) | Fixed in v7. Hard-refresh until the header says v11 (current). |
 | Test file: "cannot decode" | Browser: use mp4 (H.264) or webm; mov only works where the browser supports its codec. Pi: OpenCV/FFmpeg must support the codec; convert it with `ffmpeg -i in.mov out.mp4`. |
 | Test file finishes with 0 events | No modules enabled, or a still image (no motion: use more *Repeat frames* and occupancy/zone modules). Check the process log in 🧪 Test file. |
 | Test file: "A test is already running" | Only one Pi test runs at a time. Wait, or press ■ Stop. |
+| Web app: "Detection error: Failed to link vertex and fragment shaders" / bogus objects | Fixed in v11: the app switches WebGL → WASM automatically (🧠 badge). To force it: ⚙️ Settings → Detector backend → WASM. |
+| Web app: YouTube sample only shows a preview | YouTube blocks the free cloud relay. Run `./tools/relay_tunnel.sh` at home and set its https address as Relay server, or use the Pi dashboard stream test. |
 | Web app camera doesn't start | Must be HTTPS (the GitHub Pages URL); allow camera permission. |
 | High CPU / temperature / slow | Lower `web.live_fps` (default 5) or `web.live_width`, raise `detector.idle_interval_seconds`, disable unused modules, turn off pose, and improve cooling. Close the 🎥 Live tab when not needed (the stream only runs while open). |
 | Too many Telegram messages | Raise `cooldown_seconds` or set `telegram: false` per module; use `active_hours`. |

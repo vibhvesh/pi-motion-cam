@@ -48,7 +48,14 @@ def client_ip():
 
 
 def base_url():
-    proto = request.headers.get("X-Forwarded-Proto", request.scheme)
+    # Behind Render/Cloudflare the hop to the app can be plain http even though the visitor used https, so prefer
+    # RELAY_PUBLIC_URL, then any https hint, then https for non-local hosts (an http URL breaks https pages: mixed content).
+    pub = os.environ.get("RELAY_PUBLIC_URL", "").rstrip("/")
+    if pub:
+        return pub
+    hints = " ".join(request.headers.get(h, "") for h in ("X-Forwarded-Proto", "CF-Visitor", "X-Forwarded-Ssl")).lower()
+    local = request.host.split(":")[0] in ("localhost", "127.0.0.1", "0.0.0.0") or request.host.startswith("192.168.")
+    proto = "https" if ("https" in hints or "on" in hints.split() or not local) else request.scheme
     return f"{proto}://{request.host}"
 
 

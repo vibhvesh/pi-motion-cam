@@ -70,23 +70,43 @@ Click **📁 Test with file** under the video, or drag and drop a file onto the 
 - Telegram is **off** for test files unless you tick *Send Telegram alerts for test files*.
 - **📷 Back to camera** returns to the live camera.
 
-### Test with a live stream URL (web app v10)
-Click **📡 Stream URL**, paste a link or pick a sample, then **▶ Play & analyse**. The stream plays in the video area and goes through the same per-frame pipeline as the camera; **■ Stop** shows a summary. Events are tagged `source=stream:<host>`.
-- **Works in the browser:** HLS `.m3u8` (via hls.js; native on iOS Safari), MJPEG over http(s), and direct mp4/webm — **only if the server sends CORS headers** (otherwise the browser lets you watch but not read pixels, and the app says so instead of faking results). Stalled HLS is rebuilt automatically after 30 s.
-- **Doesn't work in any browser:** **RTSP** (browsers don't speak RTSP) and **YouTube** (YouTube blocks other pages from reading its pixels). The app refuses these with an explanation; use the **Pi dashboard → 🧪 Test → 📡 Live stream test**, which handles all of them.
+### Test with a live stream URL (web app v11)
+Click **📡 Stream URL**, paste a link or pick a sample (grouped by 🚗 Traffic / 🛍️ Shops / 🏙️ Public places / 🐄 Farm), then **▶ Play & analyse**. The stream goes through the same per-frame pipeline as the camera; **■ Stop** shows a summary. Events are tagged `source=stream:<host>`.
+- **Direct in the browser:** HLS `.m3u8` (hls.js; native only on iOS Safari), MJPEG and mp4/webm from servers that send CORS headers. Stalled HLS is rebuilt after 30 s.
+- **Automatically through the relay** (`relay/`, hosted free at `https://pi-motion-cam-relay.onrender.com`): RTSP, HLS/MJPEG without CORS (tried direct first), and YouTube. The relay re-serves the stream as CORS HLS. The free server sleeps after ~15 min idle; the first use then takes **30–60 s** while it wakes (the app shows a countdown).
+- **YouTube on the hosted relay:** YouTube currently refuses cloud/datacenter IPs ("Sign in to confirm you're not a bot"; tested Render Singapore, Frankfurt and Virginia). The app then **plays the video as a preview** (embedded player, no error) and explains how to analyse it: run **`./tools/relay_tunnel.sh`** on your Pi or PC. It starts the same relay on your home connection (YouTube works there) plus a free Cloudflare quick tunnel, and prints an `https://….trycloudflare.com` address. Paste it in 📡 → **Relay server**, or open `https://vibhvesh.github.io/pi-motion-cam/?relay=https://….trycloudflare.com`. The Pi dashboard's 📡 stream test always handles YouTube directly.
+- **Detector backend:** WebGL → WASM → CPU. Each backend is smoke-tested, the detector is warmed up and sanity-checked, and any WebGL failure while running (e.g. Android *"Failed to link vertex and fragment shaders"*) switches backend automatically. The header 🧠 badge shows the backend in use; ⚙️ Settings → *Detector backend* forces one (`?backend=wasm` works too). If no backend works, the app runs **motion-only** (labelled as such) and never emits person/vehicle/animal events.
 
-### Sample public live streams (`docs/streams.json`, used by both the web app and the Pi dashboard)
-Checked working 2026-11-29. Public cams go offline or move (DOT cams are PTZ) sometimes. US cams are dark roughly 05:30–17:30 IST.
+### Sample public live streams (`docs/streams.json`, used by the web app, the Pi dashboard and the relay allowlist)
+Checked live 2026-11-29. Public cams go offline or move (DOT cams are PTZ). US cams are dark roughly 05:30–17:30 IST; Philippine/Japan/Thai cams are best in the Indian daytime. No working public live cam in India was found (Indian city/traffic YouTube "lives" are mostly loops or offline).
 
-| Sample | Kind | Shows | Browser? |
-|---|---|---|---|
-| [Farm Sanctuary main cow barn](https://www.youtube.com/watch?v=CvhjgMSzKWI) | YouTube | cows/goats in barn + fenced pasture (NY) | Pi only |
-| [Coldwater MI 4 Corners](https://www.youtube.com/watch?v=1H0iTzv2jiQ) | YouTube | downtown crossroads, cars + pedestrians | Pi only |
-| [Hollywood Beach Broadwalk FL](https://www.youtube.com/live/cmkAbDUEoyA) | YouTube | busy beach promenade, many people | Pi only |
-| [Jackson Hole Town Square WY](https://www.youtube.com/live/1EiC9bvVGnk) | YouTube | town-square intersection, cars + people | Pi only |
-| DelDOT US 301 @ Levels Rd `https://video.deldot.gov/live/NCAM141.stream/playlist.m3u8` | HLS | farm fields beside a rural highway | ✅ |
-| DelDOT US 13 @ Rd 88 `https://video.deldot.gov/live/KCAM004.stream/playlist.m3u8` | HLS | divided highway + crosswalk traffic | ✅ |
-| `rtsp://127.0.0.1:8554/farm` | RTSP | the barn cam re-published as RTSP by `tools/rtsp_relay.sh` | Pi only |
+| Category | Sample | Kind | Shows | Web app |
+|---|---|---|---|---|
+| 🚗 Traffic | [DelDOT](https://video.deldot.gov/live/KCAM004.stream/playlist.m3u8) | HLS | Busy divided highway + crosswalk, steady car/truck traffic. Test: counter, zones, vehicles. | ✅ direct |
+| 🚗 Traffic | [Caltrans SR-99 @ Jack Tone Rd, Stockton CA](https://wzmedia.dot.ca.gov/D10/SJ_SB99_OffToJackToneRd.stream/playlist.m3u8) | HLS | California highway interchange (Pacific time: dark ~06:30-20:30 IST). | ✅ direct |
+| 🚗 Traffic | [Caltrans I-5 @ Pocket Rd, Sacramento CA](https://wzmedia.dot.ca.gov/D3/5_Pocket_Rd_OC_SAC5_SB.stream/playlist.m3u8) | HLS | Interstate 5 freeway, steady traffic (Pacific time). | ✅ direct |
+| 🚗 Traffic | [Shibuya Scramble Crossing, Tokyo](https://www.youtube.com/watch?v=dfVK7ld38Ys) | YOUTUBE | World-famous scramble crossing: crowds of pedestrians + cars/taxis. People counter, crowd, zones. | relay → home relay for analysis |
+| 🚗 Traffic | [Abbey Road crossing, London (EarthCam)](https://www.youtube.com/watch?v=zMCea32gpmg) | YOUTUBE | Zebra crossing with cars, buses and tourists. Vehicles + pedestrians. | relay → home relay for analysis |
+| 🚗 Traffic | [Coldwater MI](https://www.youtube.com/watch?v=1H0iTzv2jiQ) | YOUTUBE | Town-centre crossroads with cars, trucks and pedestrians. Test: plates (far), counter, zone, loitering. | relay → home relay for analysis |
+| 🚗 Traffic | [Jackson Hole Town Square, Wyoming](https://www.youtube.com/live/1EiC9bvVGnk) | YOUTUBE | Town-square crossroads with cars, pickups and pedestrians (dark/lit at night in US Mountain time). Test: vehicles, zones, counter. | relay → home relay for analysis |
+| 🚗 Traffic | [Springboro OH](https://www.youtube.com/watch?v=eAdWk0Vg64A) | YOUTUBE | Suburban traffic-light intersection, steady cars. Vehicle counter/zones. | relay → home relay for analysis |
+| 🚗 Traffic | [Interstate 95, Greenland NH](https://www.youtube.com/watch?v=LsR7g7_Q6Fg) | YOUTUBE | Highway beside fields/wetland: fast traffic. Vehicles, perimeter line. | relay → home relay for analysis |
+| 🚗 Traffic | [Davao City (Philippines)](https://www.youtube.com/watch?v=FWvIPfxK5Jo) | YOUTUBE | Asian city street: tricycles, motorbikes, jeepneys, pedestrians, shopfronts. | relay → home relay for analysis |
+| 🛍️ Shops & stores | [Dodong Barber Shop interior, Davao City](https://www.youtube.com/watch?v=0Kaji9GHl68) | YOUTUBE | Inside a small shop: customers and staff. Occupancy, loitering, attendance-style tests. | relay → home relay for analysis |
+| 🛍️ Shops & stores | [Maria's sari-sari store counter, Davao City](https://www.youtube.com/watch?v=CmtuOVxcKRo) | YOUTUBE | Small neighbourhood store counter with customers. Shop occupancy/counter. | relay → home relay for analysis |
+| 🛍️ Shops & stores | [Cynthia Store interior, Davao City](https://www.youtube.com/watch?v=d17IkvT4EkQ) | YOUTUBE | Inside a small grocery store. Occupancy, after-hours, loitering. | relay → home relay for analysis |
+| 🛍️ Shops & stores | [Sukhumvit Soi 11 shopfronts, Bangkok](https://www.youtube.com/watch?v=UemFRPrl1hk) | YOUTUBE | Night-market style street of shops/bars: pedestrians, motorbikes. | relay → home relay for analysis |
+| 🛍️ Shops & stores | [Bankerohan public market fish stalls, Davao City](https://www.youtube.com/watch?v=xOGUzy6CMAg) | YOUTUBE | Market stall area (busy in the Philippine morning, 05:30-12:00 IST). | relay → home relay for analysis |
+| 🏙️ Public places | [Temple Bar, Dublin (EarthCam)](https://www.youtube.com/watch?v=3nyPER2kzqk) | YOUTUBE | Busy pedestrian street in front of the Temple Bar pub: crowds. Crowd/occupancy, counter. | relay → home relay for analysis |
+| 🏙️ Public places | [Ponte delle Guglie, Venice](https://www.youtube.com/watch?v=mt7uE-n0YPI) | YOUTUBE | Canal bridge with steady foot traffic and boats. | relay → home relay for analysis |
+| 🏙️ Public places | [Shinjuku JR station / Omoide Yokocho, Tokyo](https://www.youtube.com/watch?v=GLQhbRGv5qU) | YOUTUBE | Rail tracks at Shinjuku station with trains + busy street. Station scene. | relay → home relay for analysis |
+| 🏙️ Public places | [Bryant Park winter village rink, New York](https://www.youtube.com/watch?v=huYIgYbYQgM) | YOUTUBE | Skating rink + holiday market stalls in a public park. | relay → home relay for analysis |
+| 🏙️ Public places | [Church Street Marketplace, Burlington VT](https://www.youtube.com/watch?v=zl1woMXGGmQ) | YOUTUBE | Pedestrian shopping street/market place with shopfronts. | relay → home relay for analysis |
+| 🏙️ Public places | [Hollywood Beach Broadwalk, Florida](https://www.youtube.com/live/cmkAbDUEoyA) | YOUTUBE | Busy beachfront promenade: lots of walkers, joggers, cyclists, food truck. Best for people detection, zones, counter, loitering/crowd. | relay → home relay for analysis |
+| 🐄 Farm & field | [DelDOT](https://video.deldot.gov/live/NCAM141.stream/playlist.m3u8) | HLS | Open farmland and a rural highway with passing cars/trucks. Test: perimeter line, animal, vehicles. | ✅ direct |
+| 🐄 Farm & field | [DelDOT US 13 @ Jackson Ditch Rd (fields, Delaware)](https://video.deldot.gov/live/KCAM169.stream/playlist.m3u8) | HLS | Rural highway with open fields on both sides. | ✅ direct |
+| 🐄 Farm & field | [Farm Sanctuary](https://www.youtube.com/watch?v=CvhjgMSzKWI) | YOUTUBE | Cows/goats in a barn and fenced pasture (explore.org). Test: animal, perimeter/zone, motion. | relay → home relay for analysis |
+| 🐄 Farm & field | RTSP test `rtsp://127.0.0.1:8554/farm` | RTSP | Same cow-barn cam re-published as RTSP by MediaMTX on the Pi - tests the exact RTSP path an IP camera uses. | relay |
 
 **Why an RTSP relay instead of a public RTSP URL?** Almost every "public RTSP test camera" on the internet is dead or firewalled now. `./tools/rtsp_relay.sh [source-url] [name]` downloads MediaMTX (one binary), re-publishes any HLS/YouTube cam as `rtsp://<pi>:8554/<name>` and reconnects if the source drops. That tests exactly the code path a real IP camera (`rtsp://user:pass@192.168.1.50:554/stream1`) uses. VLC on your phone can open it too.
 
@@ -210,6 +230,9 @@ modules/streamsource.py StreamSource: RTSP/HLS/MJPEG/YouTube live stream replaci
 modules/streamurls.py   stream URL helpers + loads docs/streams.json (no OpenCV import)
 webui/streamtest.py     dashboard 📡 Live stream test API; webui/static/streamtest.js = its UI
 tools/rtsp_relay.sh     MediaMTX + ffmpeg: re-publish an HLS/YouTube cam as rtsp://<pi>:8554/<name>
+tools/relay_tunnel.sh   run relay/ at home + a free Cloudflare https tunnel (YouTube analysis in the web app)
+relay/                  stream relay (Flask): YouTube/RTSP/no-CORS HLS -> CORS HLS; guard.py resolver.py sessions.py hlsproxy.py rtsp.py app.py
+docs/js/relay.js        web client for the relay · docs/js/stream.js stream playback · docs/js/streamui.js 📡 panel
 tests/                  Flask test-client, main.py mock-camera and Playwright tests
 docs/                   the web app (GitHub Pages): js/core.js, js/ui.js, js/modules/*.js, js/stream.js + js/streamui.js (📡 Stream URL), streams.json (samples)
 ```

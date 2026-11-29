@@ -51,3 +51,6 @@ footer{text-align:center;font-size:.75rem;color:#777;padding:16px}a{color:#7aa2f
 .filepanel{background:#0f1419;border:1px dashed #7aa2f7;border-radius:8px;padding:8px;margin-top:6px}#vidSeek{flex:1}.res{display:flex;flex-wrap:wrap;gap:6px}.res span{background:#161d26;border-radius:6px;padding:4px 8px}
 .evsrc{color:#7aa2f7;font-size:.75rem}
 label.inl{display:inline-block;margin:0}
+.badge.warn{background:#e0af68;color:#1a1b26}
+#beBadge{font-size:.75em;white-space:nowrap;background:#2a2e42;color:#9ece6a}
+#beBadge.warn{background:#e0af68;color:#1a1b26}

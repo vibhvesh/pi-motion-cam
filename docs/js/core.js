@@ -1,7 +1,7 @@
 /* Pi Motion Cam web — core: camera, detection, tracking, pose, event bus, Telegram, module registry. */
 'use strict';
 const SC = (() => {
-  const VERSION = '10';
+  const VERSION = '11';
   const $ = id => document.getElementById(id);
   const LS = {
     get: (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
@@ -29,34 +29,86 @@ const SC = (() => {
     running: false, stream: null, video: null, overlay: null, octx: null,
     small: null, sctx: null, SW: 160, SH: 120, prevGray: null, gray: null, rgba: null, mask: null,
     motionPct: 0, motionBox: null, dets: [], tracks: new Map(), nextId: 1,
-    coco: null, poseDet: null, poseLoading: null, backend: null, detBusy: false, poseBusy: false, lastDet: 0, lastPose: 0,
+    coco: null, poseDet: null, poseLoading: null, backend: null, badBackends: new Set(), detErr: null, detFails: 0, switching: false, failNext: null, detBusy: false, poseBusy: false, lastDet: 0, lastPose: 0,
     dark: false, brightness: 128, fps: 0, frames: 0, fpsT: 0, edit: null, events: LS.get('sc_events', []), lastSent: {},
     source: 'camera', file: null, fileImg: null, fileTicks: 0, fileTarget: 0, fileUrl: null, fileStart: null,
   };
   const modules = [];
   const status = t => { $('status').textContent = t; $('status').title = t; };
 
-  // ---------- tfjs backend: webgl -> wasm -> cpu ----------
+  // ---------- tfjs backend: webgl -> wasm -> cpu (see backendOrder) ----------
+  // Some mobile GPUs (seen on Android Chrome) fail with "Failed to link vertex and fragment shaders" only when the
+  // detector's real shaders compile, or return garbage boxes. So every backend is smoke-tested with a conv2d and
+  // the detector is warmed up + sanity-checked; any WebGL failure at load OR at inference switches backend.
   let backendP = null;
+  const BACKENDS = ['webgl', 'wasm', 'cpu'];
+  function backendOrder() {
+    const forced = new URLSearchParams(location.search).get('backend') || (G.backend && G.backend !== 'auto' ? G.backend : null);
+    const base = forced && BACKENDS.includes(forced) ? [forced, ...BACKENDS.filter(x => x !== forced)] : BACKENDS;
+    return base.filter(b => !S.badBackends.has(b));
+  }
+  function smoke(b) {   // a tiny conv2d + resize exercises real shader programs, not just a trivial add
+    const out = tf.tidy(() => {
+      const x = tf.ones([1, 8, 8, 3]), k = tf.ones([3, 3, 3, 2]);
+      return tf.image.resizeBilinear(tf.conv2d(x, k, 1, 'same'), [4, 4]).mean().dataSync()[0];
+    });
+    if (!Number.isFinite(out) || out < 10 || out > 28) throw new Error(b + ' smoke test gave ' + out);
+  }
   function initBackend() {
     if (backendP) return backendP;
     backendP = (async () => {
-      const errs = [], forced = new URLSearchParams(location.search).get('backend');
+      const errs = [];
       if (tf.wasm?.setWasmPaths) tf.wasm.setWasmPaths(new URL('vendor/', location.href).href);
-      const order = forced ? [forced, ...['webgl', 'wasm', 'cpu'].filter(x => x !== forced)] : ['webgl', 'wasm', 'cpu'];
-      for (const b of order) {
+      for (const b of backendOrder()) {
         try {
           status('Initialising ' + b + '…');
+          if (S.failNext === b || S.failNext === 'all') throw new Error('forced failure (test)');
           if (!(await tf.setBackend(b))) throw new Error('setBackend returned false');
-          await tf.ready();
-          if (b === 'webgl') tf.tidy(() => tf.ones([2, 2]).add(1).dataSync());
-          S.backend = b; return b;
-        } catch (e) { errs.push(b + ': ' + (e?.message || e)); }
+          await tf.ready(); smoke(b);
+          S.backend = b; UI.onBackend?.(); return b;
+        } catch (e) { errs.push(b + ': ' + (e?.message || e)); S.badBackends.add(b); console.warn('backend', b, e); }
       }
       throw new Error('No TF backend (' + errs.join('; ') + ')');
     })();
     backendP.catch(() => { backendP = null; });
     return backendP;
+  }
+  const isGpuErr = e => /shader|webgl|gl_|context lost|program|texture|framebuffer/i.test(String(e?.message || e));
+  // Drop the current backend and reload the detector on the next one. Returns false when nothing is left.
+  async function fallbackBackend(why) {
+    if (S.switching) return true;
+    S.switching = true; S.dets = []; S.tracks.clear();
+    const bad = S.backend; if (bad) S.badBackends.add(bad);
+    console.warn('detector backend', bad, 'failed:', why);
+    try { S.coco?.dispose?.(); } catch { }
+    S.coco = null; S.poseDet = null; S.poseLoading = null; backendP = null;
+    try { await loadDetector(); toast(`Detector switched ${bad || ''} → ${S.backend} (${String(why).slice(0, 80)})`, 'warning'); return true; }
+    catch (e) { S.detErr = 'detector unavailable: ' + e.message; status('⚠ ' + S.detErr + ' — motion only'); return false; }
+    finally { S.switching = false; UI.onBackend?.(); }
+  }
+  const sanePred = p => p && Number.isFinite(p.score) && p.score > 0 && p.score <= 1 && Array.isArray(p.bbox) && p.bbox.every(Number.isFinite) && p.bbox[2] > 1 && p.bbox[3] > 1;
+  async function loadDetector() {
+    for (;;) {
+      await initBackend();
+      try {
+        status('Loading object detector (' + S.backend + ')…');
+        const m = await cocoSsd.load({ base: 'lite_mobilenet_v2', modelUrl: PATHS.coco });
+        const c = document.createElement('canvas'); c.width = 64; c.height = 48;   // warm-up compiles every shader now
+        const preds = await m.detect(c, 5, 0.3);
+        if (preds.some(p => !sanePred(p)) || preds.length > 3) throw new Error('detector returned garbage on a blank frame');
+        S.coco = m; S.detErr = null; S.detFails = 0; UI.onBackend?.(); return m;
+      } catch (e) {
+        console.warn('detector on', S.backend, e); S.badBackends.add(S.backend); backendP = null;
+        if (!backendOrder().length) throw e;
+      }
+    }
+  }
+  function setBackendPref(b) {   // manual choice from Settings
+    G.backend = b; saveG(); S.badBackends.clear();
+    if (!S.coco) return;
+    try { S.coco.dispose?.(); } catch { }
+    S.coco = null; S.poseDet = null; S.poseLoading = null; backendP = null; S.backend = null;
+    loadDetector().then(() => toast('Detector backend: ' + S.backend)).catch(e => { S.detErr = e.message; toast(e.message, 'warning'); }).finally(() => UI.onBackend?.());
   }
 
   // ---------- geometry helpers ----------
@@ -149,16 +201,27 @@ const SC = (() => {
 
   // ---------- detection tick ----------
   const nightC = document.createElement('canvas'), nightX = nightC.getContext('2d');
+  // Motion-only fallback while the detector is broken/switching: only the motion module runs, and NO object-class
+  // events (person/vehicle/animal) are produced, so a broken GPU can never invent "bird entered zone" alerts.
+  function motionOnly(now) {
+    S.dets = []; S.tracks.clear();
+    const F = { now, tracks: [], people: [], dets: [], moving: moving(), dark: S.dark, detOff: true };
+    for (const m of modules) if (m.cfg.enabled && m.motionOnly && m.onDetect) { try { m.onDetect(F); } catch (e) { console.error(m.id, e); } }
+  }
   async function detectTick(now) {
     S.detBusy = true;
     try {
+      if (S.detErr || S.switching || !S.coco) { motionOnly(now); return; }
       let src = S.video;
       if (S.dark) { // night-friendly: brighten + boost contrast before detection
         nightC.width = S.video.videoWidth; nightC.height = S.video.videoHeight;
         nightX.filter = 'brightness(1.8) contrast(1.4)'; nightX.drawImage(S.video, 0, 0); src = nightC;
       }
       const minConf = S.dark ? Math.min(G.conf, 0.3) : G.conf;   // v9: fixed 0.3 at night
+      if (S.failNext === 'detect' && S.backend === 'webgl') { S.failNext = null; throw new Error('Failed to link vertex and fragment shaders (forced test)'); }
       const preds = await S.coco.detect(src, 20, Math.min(minConf, 0.3));
+      if (preds.some(p => !sanePred(p))) throw new Error('detector returned invalid boxes (GPU fault?)');
+      S.detFails = 0;
       const dets = preds.map(p => ({ cls: p.class, score: p.score, box: [p.bbox[0] / S.vx, p.bbox[1] / S.vy, p.bbox[2] / S.vx, p.bbox[3] / S.vy] }))
         .filter(d => d.score >= (d.cls === 'person' ? minConf : minConf * 0.9));
       S.dets = dets;
@@ -168,8 +231,14 @@ const SC = (() => {
       if (wantPose && people.length) { if (!S.poseDet) loadPose(); else if (!S.poseBusy && now - S.lastPose > 250) { S.lastPose = now; runPose(people, now); } } // concurrent: never blocks detection
       const F = { now, tracks, people, dets, moving: moving(), dark: S.dark };
       for (const m of modules) if (m.cfg.enabled && m.onDetect) { try { m.onDetect(F); } catch (e) { console.error(m.id, e); } }
-    } catch (e) { console.error('detect', e); status('Detection error: ' + e.message); }
-    S.detBusy = false;
+    } catch (e) {
+      console.error('detect', e); S.dets = []; S.tracks.clear();
+      S.detFails++;
+      if (isGpuErr(e) || S.detFails >= 3) {
+        status('Detection error on ' + S.backend + ': ' + e.message + ' — switching backend…');
+        if (await fallbackBackend(e.message)) status(`Running · detector on ${S.backend} (fallback)`);
+      } else status('Detection error: ' + e.message);
+    } finally { S.detBusy = false; }
   }
 
   // ---------- main loop ----------
@@ -181,13 +250,13 @@ const SC = (() => {
     for (const m of modules) if (m.cfg.enabled && m.onFast) { try { m.onFast(S, now); } catch (e) { console.error(m.id, e); } }
     const active = moving() || S.tracks.size > 0;
     const iv = S.source === 'camera' ? (active ? G.detFast : G.detIdle) : G.detFast;   // file test: always fast rate
-    if (S.coco && !S.detBusy && now - S.lastDet > iv) {
+    if ((S.coco || S.detErr) && !S.detBusy && now - S.lastDet > iv) {
       S.lastDet = now;
       if (S.fileImg) { S.fileTicks++; detectTick(now).then(() => { if (S.fileImg && S.fileTicks >= S.fileTarget) finishFile(); }); }
       else detectTick(now);
     }
     draw();
-    $('liveStats').textContent = (S.source !== 'camera' ? `🧪 ${S.source}${S.fileImg ? ` · frame ${S.fileTicks}/${S.fileTarget}` : ''} · ` : '') + `${S.fps} fps · motion ${S.motionPct.toFixed(1)}% · ${S.dets.length} obj · ${S.backend || ''}${S.dark ? ' · 🌙 night' : ''}`;
+    $('liveStats').textContent = (S.source !== 'camera' ? `🧪 ${S.source}${S.fileImg ? ` · frame ${S.fileTicks}/${S.fileTarget}` : ''} · ` : '') + `${S.fps} fps · motion ${S.motionPct.toFixed(1)}% · ${S.detErr ? '⚠ detector off · motion only' : S.switching ? '⏳ switching detector…' : S.dets.length + ' obj · ' + (S.backend || '')}${S.dark ? ' · 🌙 night' : ''}`;
     requestAnimationFrame(loop);
   }
 
@@ -314,8 +383,8 @@ const SC = (() => {
   }
   async function loadModels() {
     if (!S.coco) {
-      try { await initBackend(); status('Loading object detector (' + S.backend + ')…'); S.coco = await cocoSsd.load({ base: 'lite_mobilenet_v2', modelUrl: PATHS.coco }); }
-      catch (e) { status('Detector failed: ' + e.message); return false; }
+      try { await loadDetector(); }
+      catch (e) { S.detErr = 'detector unavailable: ' + e.message; status('⚠ Detector failed (' + e.message + ') — running motion only'); UI.onBackend?.(); }
     }
     if (modules.some(m => m.cfg.enabled && m.needsPose)) loadPose();
     return true;
@@ -383,6 +452,8 @@ const SC = (() => {
   async function switchCamera() { G.facing = G.facing === 'user' ? 'environment' : 'user'; saveG(); if (S.running) { stop(); await start(); } }
 
   function init() {
+    const gf = new URLSearchParams(location.search).get('gpufail');   // test hook: ?gpufail=webgl|wasm (init) or detect (inference)
+    if (gf) S.failNext = gf;
     S.video = $('video'); S.overlay = $('overlay'); S.octx = S.overlay.getContext('2d');
     S.small = document.createElement('canvas'); S.sctx = S.small.getContext('2d', { willReadFrequently: true });
     S.overlay.addEventListener('pointerdown', ev => {
@@ -395,6 +466,6 @@ const SC = (() => {
   }
 
   return { VERSION, $, LS, esc, G, saveG, S, PATHS, ANIMALS, VEHICLES, geo, torsoAngle, modules, register, resetCounts, emit, telegram, toast, status,
-    start, stop, switchCamera, init, startFile, useVideoEl, beginSource, loadModels, finishFile, stopFile, startEdit, drawPoly, snapshot, saveEvents, initBackend, loadPose, moving };
+    start, stop, switchCamera, init, startFile, useVideoEl, beginSource, loadModels, finishFile, stopFile, startEdit, drawPoly, snapshot, saveEvents, initBackend, loadPose, moving, fallbackBackend, setBackendPref, backendOrder };
 })();
 const UI = {};

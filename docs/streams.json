@@ -1,13 +1,54 @@
 {
- "_note": "Sample public live streams for testing live analysis. Shared by the web app (docs/js/stream.js) and the Pi dashboard (modules/streamsource.py). Verified 2026-11-29 (IST evening = US morning; US cams are dark roughly 05:30-17:30 IST); public cams go offline sometimes - check the dashboard log if one fails.",
+ "_note": "Sample public live streams (verified live 2026-11-29). category: traffic | shop | public | farm. browser=true -> CORS HLS played directly; false -> via the relay (web app) or the Pi dashboard. Shared by docs/js/stream.js, modules/streamsource.py and relay/.",
  "samples": [
   {
-   "id": "farm_barn_yt",
+   "id": "traffic_us13_hls",
+   "kind": "hls",
+   "scene": "traffic",
+   "name": "DelDOT - US 13 @ Rd 88, Dover (highway junction, Delaware USA) - HLS",
+   "url": "https://video.deldot.gov/live/KCAM004.stream/playlist.m3u8",
+   "shows": "Busy divided highway + crosswalk, steady car/truck traffic. Test: counter, zones, vehicles.",
+   "browser": true,
+   "category": "traffic"
+  },
+  {
+   "id": "caltrans_sr99_hls",
+   "kind": "hls",
+   "category": "traffic",
+   "scene": "traffic",
+   "name": "Caltrans SR-99 @ Jack Tone Rd, Stockton CA - HLS",
+   "url": "https://wzmedia.dot.ca.gov/D10/SJ_SB99_OffToJackToneRd.stream/playlist.m3u8",
+   "shows": "California highway interchange (Pacific time: dark ~06:30-20:30 IST).",
+   "browser": true
+  },
+  {
+   "id": "caltrans_i5_hls",
+   "kind": "hls",
+   "category": "traffic",
+   "scene": "traffic",
+   "name": "Caltrans I-5 @ Pocket Rd, Sacramento CA - HLS",
+   "url": "https://wzmedia.dot.ca.gov/D3/5_Pocket_Rd_OC_SAC5_SB.stream/playlist.m3u8",
+   "shows": "Interstate 5 freeway, steady traffic (Pacific time).",
+   "browser": true
+  },
+  {
+   "id": "shibuya_yt",
    "kind": "youtube",
-   "scene": "farm",
-   "name": "Farm Sanctuary - main cow barn & pasture (New York, USA) - YouTube live",
-   "url": "https://www.youtube.com/watch?v=CvhjgMSzKWI",
-   "shows": "Cows/goats in a barn and fenced pasture (explore.org). Test: animal, perimeter/zone, motion.",
+   "category": "traffic",
+   "scene": "traffic",
+   "name": "Shibuya Scramble Crossing, Tokyo - YouTube live",
+   "url": "https://www.youtube.com/watch?v=dfVK7ld38Ys",
+   "shows": "World-famous scramble crossing: crowds of pedestrians + cars/taxis. People counter, crowd, zones.",
+   "browser": false
+  },
+  {
+   "id": "abbey_road_yt",
+   "kind": "youtube",
+   "category": "traffic",
+   "scene": "traffic",
+   "name": "Abbey Road crossing, London (EarthCam) - YouTube live",
+   "url": "https://www.youtube.com/watch?v=zMCea32gpmg",
+   "shows": "Zebra crossing with cars, buses and tourists. Vehicles + pedestrians.",
    "browser": false
   },
   {
@@ -17,6 +58,147 @@
    "name": "Coldwater MI - 4 Corners downtown intersection - YouTube live",
    "url": "https://www.youtube.com/watch?v=1H0iTzv2jiQ",
    "shows": "Town-centre crossroads with cars, trucks and pedestrians. Test: plates (far), counter, zone, loitering.",
+   "browser": false,
+   "category": "traffic"
+  },
+  {
+   "id": "town_square_yt",
+   "kind": "youtube",
+   "scene": "traffic",
+   "name": "Jackson Hole Town Square, Wyoming - YouTube live (SeeJH)",
+   "url": "https://www.youtube.com/live/1EiC9bvVGnk",
+   "shows": "Town-square crossroads with cars, pickups and pedestrians (dark/lit at night in US Mountain time). Test: vehicles, zones, counter.",
+   "browser": false,
+   "category": "traffic"
+  },
+  {
+   "id": "springboro_yt",
+   "kind": "youtube",
+   "category": "traffic",
+   "scene": "traffic",
+   "name": "Springboro OH - Rt 741 & Lytle South intersection - YouTube live",
+   "url": "https://www.youtube.com/watch?v=eAdWk0Vg64A",
+   "shows": "Suburban traffic-light intersection, steady cars. Vehicle counter/zones.",
+   "browser": false
+  },
+  {
+   "id": "i95_nh_yt",
+   "kind": "youtube",
+   "category": "traffic",
+   "scene": "traffic",
+   "name": "Interstate 95, Greenland NH - YouTube live",
+   "url": "https://www.youtube.com/watch?v=LsR7g7_Q6Fg",
+   "shows": "Highway beside fields/wetland: fast traffic. Vehicles, perimeter line.",
+   "browser": false
+  },
+  {
+   "id": "davao_street_yt",
+   "kind": "youtube",
+   "category": "traffic",
+   "scene": "traffic",
+   "name": "Davao City (Philippines) - Leon Garcia St - YouTube live",
+   "url": "https://www.youtube.com/watch?v=FWvIPfxK5Jo",
+   "shows": "Asian city street: tricycles, motorbikes, jeepneys, pedestrians, shopfronts.",
+   "browser": false
+  },
+  {
+   "id": "barber_shop_yt",
+   "kind": "youtube",
+   "category": "shop",
+   "scene": "shop",
+   "name": "Dodong Barber Shop interior, Davao City - YouTube live",
+   "url": "https://www.youtube.com/watch?v=0Kaji9GHl68",
+   "shows": "Inside a small shop: customers and staff. Occupancy, loitering, attendance-style tests.",
+   "browser": false
+  },
+  {
+   "id": "sari_store_yt",
+   "kind": "youtube",
+   "category": "shop",
+   "scene": "shop",
+   "name": "Maria's sari-sari store counter, Davao City - YouTube live",
+   "url": "https://www.youtube.com/watch?v=CmtuOVxcKRo",
+   "shows": "Small neighbourhood store counter with customers. Shop occupancy/counter.",
+   "browser": false
+  },
+  {
+   "id": "cynthia_store_yt",
+   "kind": "youtube",
+   "category": "shop",
+   "scene": "shop",
+   "name": "Cynthia Store interior, Davao City - YouTube live",
+   "url": "https://www.youtube.com/watch?v=d17IkvT4EkQ",
+   "shows": "Inside a small grocery store. Occupancy, after-hours, loitering.",
+   "browser": false
+  },
+  {
+   "id": "bangkok_soi_yt",
+   "kind": "youtube",
+   "category": "shop",
+   "scene": "shop",
+   "name": "Sukhumvit Soi 11 shopfronts, Bangkok - YouTube live",
+   "url": "https://www.youtube.com/watch?v=UemFRPrl1hk",
+   "shows": "Night-market style street of shops/bars: pedestrians, motorbikes.",
+   "browser": false
+  },
+  {
+   "id": "market_fish_yt",
+   "kind": "youtube",
+   "category": "shop",
+   "scene": "shop",
+   "name": "Bankerohan public market fish stalls, Davao City - YouTube live",
+   "url": "https://www.youtube.com/watch?v=xOGUzy6CMAg",
+   "shows": "Market stall area (busy in the Philippine morning, 05:30-12:00 IST).",
+   "browser": false
+  },
+  {
+   "id": "dublin_yt",
+   "kind": "youtube",
+   "category": "public",
+   "scene": "public",
+   "name": "Temple Bar, Dublin (EarthCam) - YouTube live",
+   "url": "https://www.youtube.com/watch?v=3nyPER2kzqk",
+   "shows": "Busy pedestrian street in front of the Temple Bar pub: crowds. Crowd/occupancy, counter.",
+   "browser": false
+  },
+  {
+   "id": "venice_yt",
+   "kind": "youtube",
+   "category": "public",
+   "scene": "public",
+   "name": "Ponte delle Guglie, Venice - YouTube live",
+   "url": "https://www.youtube.com/watch?v=mt7uE-n0YPI",
+   "shows": "Canal bridge with steady foot traffic and boats.",
+   "browser": false
+  },
+  {
+   "id": "shinjuku_station_yt",
+   "kind": "youtube",
+   "category": "public",
+   "scene": "public",
+   "name": "Shinjuku JR station / Omoide Yokocho, Tokyo - YouTube live",
+   "url": "https://www.youtube.com/watch?v=GLQhbRGv5qU",
+   "shows": "Rail tracks at Shinjuku station with trains + busy street. Station scene.",
+   "browser": false
+  },
+  {
+   "id": "bryant_park_yt",
+   "kind": "youtube",
+   "category": "public",
+   "scene": "public",
+   "name": "Bryant Park winter village rink, New York - YouTube live",
+   "url": "https://www.youtube.com/watch?v=huYIgYbYQgM",
+   "shows": "Skating rink + holiday market stalls in a public park.",
+   "browser": false
+  },
+  {
+   "id": "church_st_yt",
+   "kind": "youtube",
+   "category": "public",
+   "scene": "public",
+   "name": "Church Street Marketplace, Burlington VT - YouTube live",
+   "url": "https://www.youtube.com/watch?v=zl1woMXGGmQ",
+   "shows": "Pedestrian shopping street/market place with shopfronts.",
    "browser": false
   },
   {
@@ -26,16 +208,8 @@
    "name": "Hollywood Beach Broadwalk, Florida - YouTube live (City of Hollywood)",
    "url": "https://www.youtube.com/live/cmkAbDUEoyA",
    "shows": "Busy beachfront promenade: lots of walkers, joggers, cyclists, food truck. Best for people detection, zones, counter, loitering/crowd.",
-   "browser": false
-  },
-  {
-   "id": "town_square_yt",
-   "kind": "youtube",
-   "scene": "traffic",
-   "name": "Jackson Hole Town Square, Wyoming - YouTube live (SeeJH)",
-   "url": "https://www.youtube.com/live/1EiC9bvVGnk",
-   "shows": "Town-square crossroads with cars, pickups and pedestrians (dark/lit at night in US Mountain time). Test: vehicles, zones, counter.",
-   "browser": false
+   "browser": false,
+   "category": "public"
   },
   {
    "id": "field_us301_hls",
@@ -44,16 +218,28 @@
    "name": "DelDOT - US 301 @ Levels Rd (farm fields beside highway, Delaware USA) - HLS",
    "url": "https://video.deldot.gov/live/NCAM141.stream/playlist.m3u8",
    "shows": "Open farmland and a rural highway with passing cars/trucks. Test: perimeter line, animal, vehicles.",
+   "browser": true,
+   "category": "farm"
+  },
+  {
+   "id": "deldot_us13_harrington_hls",
+   "kind": "hls",
+   "category": "farm",
+   "scene": "farm",
+   "name": "DelDOT US 13 @ Jackson Ditch Rd (fields, Delaware) - HLS",
+   "url": "https://video.deldot.gov/live/KCAM169.stream/playlist.m3u8",
+   "shows": "Rural highway with open fields on both sides.",
    "browser": true
   },
   {
-   "id": "traffic_us13_hls",
-   "kind": "hls",
-   "scene": "traffic",
-   "name": "DelDOT - US 13 @ Rd 88, Dover (highway junction, Delaware USA) - HLS",
-   "url": "https://video.deldot.gov/live/KCAM004.stream/playlist.m3u8",
-   "shows": "Busy divided highway + crosswalk, steady car/truck traffic. Test: counter, zones, vehicles.",
-   "browser": true
+   "id": "farm_barn_yt",
+   "kind": "youtube",
+   "scene": "farm",
+   "name": "Farm Sanctuary - main cow barn & pasture (New York, USA) - YouTube live",
+   "url": "https://www.youtube.com/watch?v=CvhjgMSzKWI",
+   "shows": "Cows/goats in a barn and fenced pasture (explore.org). Test: animal, perimeter/zone, motion.",
+   "browser": false,
+   "category": "farm"
   },
   {
    "id": "rtsp_local_relay",
@@ -62,7 +248,8 @@
    "name": "RTSP test - Farm Sanctuary barn cam re-published as RTSP on the Pi (run ./tools/rtsp_relay.sh first)",
    "url": "rtsp://127.0.0.1:8554/farm",
    "shows": "Same cow-barn cam re-published as RTSP by MediaMTX on the Pi - tests the exact RTSP path an IP camera uses.",
-   "browser": false
+   "browser": false,
+   "category": "farm"
   }
  ]
 }

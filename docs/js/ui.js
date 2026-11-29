@@ -128,6 +128,15 @@
   const gset = [['conf', 'Detection confidence', 0.2, 0.9, 0.05], ['motionThr', 'Motion threshold (% pixels)', 0.2, 20, 0.1], ['pixThr', 'Pixel sensitivity', 5, 100, 1], ['detFast', 'Detect every (ms) when active', 80, 1000, 10], ['detIdle', 'Detect every (ms) when idle', 300, 5000, 100]];
   $('gFields').innerHTML = gset.map(([k, l, a, b, s]) => `<label>${l}: <b id="g_${k}_v">${G[k]}</b><input type="range" id="g_${k}" min="${a}" max="${b}" step="${s}" value="${G[k]}"></label>`).join('');
   gset.forEach(([k]) => $('g_' + k).oninput = e => { G[k] = +e.target.value; $('g_' + k + '_v').textContent = e.target.value; SC.saveG(); });
+  $('gBackend').value = G.backend || 'auto'; $('gBackend').onchange = e => SC.setBackendPref(e.target.value);
+  UI.onBackend = () => {   // visible backend indicator (header badge + settings)
+    const S = SC.S, bad = [...S.badBackends];
+    const txt = S.detErr ? '⚠ motion only' : S.switching ? '⏳ switching' : S.backend ? S.backend.toUpperCase() : '—';
+    $('beBadge').textContent = '🧠 ' + txt; $('beBadge').className = 'badge' + (S.detErr || bad.length ? ' warn' : '');
+    $('beBadge').title = 'Object detector backend: ' + (S.backend || 'none') + (bad.length ? ' · failed: ' + bad.join(', ') : '') + (S.detErr ? ' · ' + S.detErr : '');
+    $('gBackendNow').textContent = 'Now: ' + (S.detErr ? 'none (motion-only fallback)' : S.backend || 'not loaded') + (bad.length ? ' · failed here: ' + bad.join(', ') : '');
+  };
+  UI.onBackend();
   $('gNight').value = G.night; $('gNight').onchange = e => { G.night = e.target.value; SC.saveG(); };
   $('gSound').checked = G.sound; $('gSound').onchange = e => { G.sound = e.target.checked; SC.saveG(); };
   $('tgToken').value = G.tgToken; $('tgChat').value = G.tgChat;
