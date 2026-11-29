@@ -1,7 +1,7 @@
 /* Pi Motion Cam web — core: camera, detection, tracking, pose, event bus, Telegram, module registry. */
 'use strict';
 const SC = (() => {
-  const VERSION = '11';
+  const VERSION = '12';
   const $ = id => document.getElementById(id);
   const LS = {
     get: (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
@@ -223,7 +223,8 @@ const SC = (() => {
       if (preds.some(p => !sanePred(p))) throw new Error('detector returned invalid boxes (GPU fault?)');
       S.detFails = 0;
       const dets = preds.map(p => ({ cls: p.class, score: p.score, box: [p.bbox[0] / S.vx, p.bbox[1] / S.vy, p.bbox[2] / S.vx, p.bbox[3] / S.vy] }))
-        .filter(d => d.score >= (d.cls === 'person' ? minConf : minConf * 0.9));
+        .filter(d => d.score >= (d.cls === 'person' ? minConf : minConf * 0.9))
+        .filter(d => d.cls === 'person' || d.box[2] * d.box[3] < 0.55 * S.W * S.H);   // v12: a non-person box over >55% of the frame is the lite model's whole-scene false positive
       S.dets = dets;
       const tracks = track(dets, now);
       const people = tracks.filter(t => t.cls === 'person');

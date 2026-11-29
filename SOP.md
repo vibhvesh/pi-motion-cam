@@ -242,13 +242,15 @@ General rules:
 | 🎥 Live shows "Camera service not running" / no stream | Header shows the service state. In 🖥️ System press Restart, or run `sudo systemctl restart pi-motion-cam`. Then check the logs (System → Show logs, or `journalctl -u pi-motion-cam -f`). Test the camera with `rpicam-hello`. Only one program can use the camera at a time. |
 | Service keeps restarting | The logs usually show a YAML error in `config.yaml` (restore `config.yaml.bak`) or a missing optional package (for example *"Module attendance needs an optional package"*: re-run the installer with `--face`). |
 | Attendance module won't start on the Pi | `face_recognition` isn't installed: run `./install.sh --face`. |
-| Web app: face models fail to load | Click **Retry loading face models**, check the connection, then hard-refresh (Ctrl+F5) or clear the site cache. Make sure the header shows **v11**. |
-| Web app: can't type a name in the unknown queue (Edge) | Fixed in v7. Hard-refresh until the header says v11 (current). |
+| Web app: face models fail to load | Click **Retry loading face models**, check the connection, then hard-refresh (Ctrl+F5) or clear the site cache. Make sure the header shows **v12**. |
+| Web app: can't type a name in the unknown queue (Edge) | Fixed in v7. Hard-refresh until the header says v12 (current). |
 | Test file: "cannot decode" | Browser: use mp4 (H.264) or webm; mov only works where the browser supports its codec. Pi: OpenCV/FFmpeg must support the codec; convert it with `ffmpeg -i in.mov out.mp4`. |
 | Test file finishes with 0 events | No modules enabled, or a still image (no motion: use more *Repeat frames* and occupancy/zone modules). Check the process log in 🧪 Test file. |
 | Test file: "A test is already running" | Only one Pi test runs at a time. Wait, or press ■ Stop. |
 | Web app: "Detection error: Failed to link vertex and fragment shaders" / bogus objects | Fixed in v11: the app switches WebGL → WASM automatically (🧠 badge). To force it: ⚙️ Settings → Detector backend → WASM. |
 | Web app: YouTube sample only shows a preview | YouTube blocks the free cloud relay. Run `./tools/relay_tunnel.sh` at home and set its https address as Relay server, or use the Pi dashboard stream test. |
+| Web app on a phone: page wider than the screen / status in a thin column | Fixed in v12. Hard-refresh until the header says v12. |
+| Web app: "0 obj" on a foggy or very wide cam | Normal: cars under about 20 px or in fog are below what the browser detector can see. Use a closer view. Motion modules still work. |
 | Web app camera doesn't start | Must be HTTPS (the GitHub Pages URL); allow camera permission. |
 | High CPU / temperature / slow | Lower `web.live_fps` (default 5) or `web.live_width`, raise `detector.idle_interval_seconds`, disable unused modules, turn off pose, and improve cooling. Close the 🎥 Live tab when not needed (the stream only runs while open). |
 | Too many Telegram messages | Raise `cooldown_seconds` or set `telegram: false` per module; use `active_hours`. |

@@ -54,3 +54,18 @@ label.inl{display:inline-block;margin:0}
 .badge.warn{background:#e0af68;color:#1a1b26}
 #beBadge{font-size:.75em;white-space:nowrap;background:#2a2e42;color:#9ece6a}
 #beBadge.warn{background:#e0af68;color:#1a1b26}
+/* ---- v12 responsive fixes (phones 320-430px): nothing may be wider than the viewport ---- */
+html,body{max-width:100%;overflow-x:hidden}
+main{grid-template-columns:minmax(0,1fr)}main>*,.card,.filepanel,.row>*,.tab{min-width:0;max-width:100%}
+select,input,textarea,video,canvas,img,iframe{max-width:100%}select{min-width:0;text-overflow:ellipsis}
+.hint,.err,p,code,#streamInfo,#streamResults,#liveStats,#status,.ev,.evt{overflow-wrap:anywhere}
+header{flex-wrap:wrap;row-gap:4px}header h1{flex:1 1 auto;min-width:0}
+#status.below{display:block;margin:6px 2px 0;max-width:none;text-align:left;font-size:.78rem}
+#streamUrl{min-width:0;flex:1 1 14em}
+@media (max-width:600px){
+  header{padding:8px 10px}h1{font-size:1rem}
+  .stage{max-height:none}
+  .row ctrl,.row.ctrl{gap:6px}.row.ctrl>button,.row.ctrl>.btn{flex:1 1 calc(50% - 6px);padding:10px 8px;text-align:center}
+  #streamPanel .row>input,#streamPanel .row>select{flex:1 1 100%}#streamPanel .row>button{flex:1 1 auto}
+  .stagecard{top:0;position:static}
+}

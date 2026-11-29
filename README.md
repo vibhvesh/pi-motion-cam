@@ -70,6 +70,11 @@ Click **📁 Test with file** under the video, or drag and drop a file onto the 
 - Telegram is **off** for test files unless you tick *Send Telegram alerts for test files*.
 - **📷 Back to camera** returns to the live camera.
 
+### Phone layout (web app v12)
+On phones (≤600 px) the page never scrolls sideways. The video is full width, the controls stack two per row, and the status line sits just below the video instead of being squeezed into the header (`docs/js/layout.js`). The desktop layout is unchanged. `tests/test_web_responsive.py` checks 360×800, 412×915 and desktop in camera, file and stream modes.
+
+**Distant or foggy cams:** the browser detector (COCO-SSD lite, run at about 300 px) can't see cars smaller than about 20 px. On a foggy wide highway view like Caltrans I-5 @ Pocket Rd, "0 obj" is normal most of the time; only nearer cars get detected. For testing, pick closer views (DelDOT US 13, Shibuya, Coldwater). Since v12, non-person boxes covering more than 55% of the frame are dropped (a lite-model whole-scene false positive).
+
 ### Test with a live stream URL (web app v11)
 Click **📡 Stream URL**, paste a link or pick a sample (grouped by 🚗 Traffic / 🛍️ Shops / 🏙️ Public places / 🐄 Farm), then **▶ Play & analyse**. The stream goes through the same per-frame pipeline as the camera; **■ Stop** shows a summary. Events are tagged `source=stream:<host>`.
 - **Direct in the browser:** HLS `.m3u8` (hls.js; native only on iOS Safari), MJPEG and mp4/webm from servers that send CORS headers. Stalled HLS is rebuilt after 30 s.
@@ -232,6 +237,7 @@ webui/streamtest.py     dashboard 📡 Live stream test API; webui/static/stream
 tools/rtsp_relay.sh     MediaMTX + ffmpeg: re-publish an HLS/YouTube cam as rtsp://<pi>:8554/<name>
 tools/relay_tunnel.sh   run relay/ at home + a free Cloudflare https tunnel (YouTube analysis in the web app)
 relay/                  stream relay (Flask): YouTube/RTSP/no-CORS HLS -> CORS HLS; guard.py resolver.py sessions.py hlsproxy.py rtsp.py app.py
+docs/js/layout.js       phone layout (status below the video)
 docs/js/relay.js        web client for the relay · docs/js/stream.js stream playback · docs/js/streamui.js 📡 panel
 tests/                  Flask test-client, main.py mock-camera and Playwright tests
 docs/                   the web app (GitHub Pages): js/core.js, js/ui.js, js/modules/*.js, js/stream.js + js/streamui.js (📡 Stream URL), streams.json (samples)
