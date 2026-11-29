@@ -21,7 +21,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("PMC_CHROME", "/usr/bin/google-chrome"), args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"])
     pg = b.new_page()
     errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.add_init_script(init); pg.goto(f"http://127.0.0.1:{port}/index.html")
+    pg.add_init_script(init); pg.goto(os.environ.get("PMC_WEB_URL") or f"http://127.0.0.1:{port}/index.html")   # PMC_WEB_URL=https://vibhvesh.github.io/pi-motion-cam/ tests the live site
     print("version:", pg.text_content("#ver"))
     pg.click("#streamBtn"); pg.wait_for_function("document.querySelectorAll('#streamSample option').length > 3")
     pg.select_option("#streamSample", str(idx)); print("url:", pg.input_value("#streamUrl"))
