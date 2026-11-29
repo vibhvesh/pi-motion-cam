@@ -22,7 +22,7 @@ samples = json.loads((DOCS / "streams.json").read_text())["samples"]
 idx = next(i for i, s in enumerate(samples) if s["id"] == SAMPLE)
 ok = True
 with sync_playwright() as p:
-    args = ["--autoplay-policy=no-user-gesture-required"] + (["--disable-webgl", "--disable-3d-apis", "--disable-gpu"] if os.environ.get("PMC_NOWEBGL") else ([] if os.environ.get("PMC_DEFAULT_GL") else ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"]))
+    args = ["--autoplay-policy=no-user-gesture-required"] + (["--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests"] if os.environ.get("PMC_RELAY", "").startswith("http://127.") else []) + (["--disable-webgl", "--disable-3d-apis", "--disable-gpu"] if os.environ.get("PMC_NOWEBGL") else ([] if os.environ.get("PMC_DEFAULT_GL") else ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"]))
     b = p.chromium.launch(executable_path=os.environ.get("PMC_CHROME", "/usr/bin/google-chrome"), args=args)
     ctx = b.new_context(**(p.devices["Pixel 7"] if os.environ.get("PMC_MOBILE") else {}))
     pg = ctx.new_page()

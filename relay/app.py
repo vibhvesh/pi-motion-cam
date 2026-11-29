@@ -33,6 +33,7 @@ STARTED = time.time()
 @app.after_request
 def cors(r):
     r.headers["Access-Control-Allow-Origin"] = "*"
+    r.headers["Access-Control-Allow-Private-Network"] = "true"   # Chrome private/local-network preflight (relay on a LAN Pi)
     r.headers["Access-Control-Allow-Headers"] = "Range, Content-Type"
     r.headers["Access-Control-Expose-Headers"] = "Content-Length, Content-Range"
     r.headers.setdefault("Cache-Control", "no-store")
