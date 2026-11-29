@@ -131,7 +131,7 @@ def write_test_result(out, src, modules, bus):
     for p in sorted(Path(bus.dir).glob("*.csv")):
         with open(p) as f:
             rows += list(csv.DictReader(f))
-    res = {"file": Path(getattr(src, "path", "")).name, "progress": getattr(src, "progress", None),
+    res = {"file": getattr(src, "label", None) or Path(getattr(src, "path", "")).name, "progress": getattr(src, "progress", None),
            "modules": [m.name for m in modules], "summary": {m.name: m.summary() for m in modules},
            "events": rows, "finished": time.time()}
     (out / "result.json").write_text(json.dumps(res, indent=2, default=str))
@@ -141,7 +141,9 @@ def write_test_result(out, src, modules, bus):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--summary", action="store_true", help="print today's summary JSON and exit")
-    ap.add_argument("--source", help="TEST: run an image/video file through the pipeline instead of the camera")
+    ap.add_argument("--source", help="TEST: run an image/video file OR a live stream URL (rtsp://, http(s) HLS/MJPEG, YouTube) "
+                                     "through the pipeline instead of the camera")
+    ap.add_argument("--duration", type=float, default=0, help="TEST (streams): stop after N seconds (0 = until Ctrl+C / Stop)")
     ap.add_argument("--out", help="TEST: output dir for events/captures/attendance/plates/live (required with --source)")
     ap.add_argument("--frames", type=int, default=10, help="TEST: repeat a still image N times (tracking needs several frames)")
     ap.add_argument("--telegram", action="store_true", help="TEST: also send Telegram alerts (off by default)")
@@ -165,8 +167,13 @@ def main():
         log.warning("No modules enabled in config.yaml (modules: ...). Only motion will be computed.")
 
     if args.source:
-        from modules.filesource import EndOfFile, FileSource
-        picam = FileSource(args.source, args.frames)
+        from modules.filesource import EndOfFile
+        from modules.streamsource import StreamSource, is_stream_url
+        if is_stream_url(args.source):
+            picam = StreamSource(args.source, duration=args.duration)
+        else:
+            from modules.filesource import FileSource
+            picam = FileSource(args.source, args.frames)
     else:
         from picamera2 import Picamera2
         picam = Picamera2()
@@ -292,7 +299,12 @@ def main():
             if moved and events:
                 motion.prev = None
     except EndOfFile:
-        log.info("End of test file")
+        log.info("End of test %s", "stream (duration reached)" if args.source and "://" in args.source else "file")
+    except Exception as e:
+        if type(e).__name__ != "StreamError":
+            raise
+        log.error("Stream failed: %s", e)   # result.json is still written below
+        raise SystemExit(2)
     except KeyboardInterrupt:
         log.info("Stopping")
     finally:

@@ -4,7 +4,7 @@
 <meta name="theme-color" content="#0f1419">
 <title>Pi Motion Cam – Smart camera (web)</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head><body>
 <header>
   <h1>📷 Pi Motion Cam <small>web <span id="ver">v9</span></small></h1>
@@ -21,6 +21,14 @@
     <button id="startBtn" class="primary">▶ Start camera</button><button id="stopBtn" hidden>■ Stop</button>
     <button id="flipBtn" title="Switch front/back camera">🔄 Flip</button><button id="snapBtn">📸 Snapshot</button>
     <label class="btn" title="Run a photo or video through the modules">📁 Test with file<input type="file" id="testFile" accept="image/*,video/*,.mp4,.webm,.mov,.m4v" hidden></label>
+    <button id="streamBtn" title="Analyse a live network stream (HLS / MJPEG / mp4 URL)">📡 Stream URL</button>
+  </div>
+  <div id="streamPanel" class="filepanel" hidden>
+    <div class="row"><select id="streamSample"><option value="">— sample live streams —</option></select></div>
+    <div class="row"><input id="streamUrl" type="url" placeholder="https://…/playlist.m3u8  ·  http://camera/mjpg/video.mjpg  ·  https://…/clip.mp4" autocomplete="off" style="flex:1;min-width:16em">
+      <button id="streamGo" class="primary">▶ Play &amp; analyse</button><button id="streamStop" hidden>■ Stop</button><button id="streamClose">✕</button></div>
+    <p class="hint" id="streamInfo">Works in the browser: <b>HLS (.m3u8)</b>, <b>MJPEG</b> and <b>mp4/webm</b> URLs whose server allows CORS. <b>RTSP</b> and <b>YouTube</b> can't be analysed in any browser (no RTSP support; YouTube blocks pixel access) — run those on the Pi dashboard → 🧪 Test → 📡 Live stream test. Events are marked <code>source=stream:&lt;host&gt;</code>; Telegram follows the “Send Telegram alerts for test files” setting.</p>
+    <div id="streamResults"></div>
   </div>
   <div id="filePanel" class="filepanel" hidden>
     <div class="row"><b id="fileName"></b><span class="hint">Results are marked <code>source=file:…</code> in Events.</span><button id="fileBack">📷 Back to camera</button></div>
@@ -69,24 +77,27 @@
 </section>
 </main>
 <footer>All processing happens locally in your browser. <a href="https://github.com/vibhvesh/pi-motion-cam">Raspberry Pi version on GitHub</a></footer>
-<script src="vendor/tf.min.js?v=9"></script>
-<script src="vendor/tf-backend-wasm.min.js?v=9"></script>
-<script src="vendor/coco-ssd.min.js?v=9"></script>
-<script src="vendor/pose-detection.min.js?v=9"></script>
-<script src="vendor/tesseract/tesseract.min.js?v=9"></script>
-<script src="js/core.js?v=9"></script>
-<script src="js/modules/attendance.js?v=9"></script>
-<script src="js/modules/counter.js?v=9"></script>
-<script src="js/modules/zone.js?v=9"></script>
-<script src="js/modules/fall.js?v=9"></script>
-<script src="js/modules/fight.js?v=9"></script>
-<script src="js/modules/perimeter.js?v=9"></script>
-<script src="js/modules/loiter.js?v=9"></script>
-<script src="js/modules/occupancy.js?v=9"></script>
-<script src="js/modules/animal.js?v=9"></script>
-<script src="js/modules/afterhours.js?v=9"></script>
-<script src="js/modules/scene.js?v=9"></script>
-<script src="js/modules/plates.js?v=9"></script>
-<script src="js/modules/motion.js?v=9"></script>
-<script src="js/ui.js?v=9"></script>
+<script src="vendor/tf.min.js?v=10"></script>
+<script src="vendor/tf-backend-wasm.min.js?v=10"></script>
+<script src="vendor/coco-ssd.min.js?v=10"></script>
+<script src="vendor/pose-detection.min.js?v=10"></script>
+<script src="vendor/tesseract/tesseract.min.js?v=10"></script>
+<script src="js/core.js?v=10"></script>
+<script src="js/modules/attendance.js?v=10"></script>
+<script src="js/modules/counter.js?v=10"></script>
+<script src="js/modules/zone.js?v=10"></script>
+<script src="js/modules/fall.js?v=10"></script>
+<script src="js/modules/fight.js?v=10"></script>
+<script src="js/modules/perimeter.js?v=10"></script>
+<script src="js/modules/loiter.js?v=10"></script>
+<script src="js/modules/occupancy.js?v=10"></script>
+<script src="js/modules/animal.js?v=10"></script>
+<script src="js/modules/afterhours.js?v=10"></script>
+<script src="js/modules/scene.js?v=10"></script>
+<script src="js/modules/plates.js?v=10"></script>
+<script src="js/modules/motion.js?v=10"></script>
+<script src="vendor/hls.min.js?v=10"></script>
+<script src="js/stream.js?v=10"></script>
+<script src="js/ui.js?v=10"></script>
+<script src="js/streamui.js?v=10"></script>
 </body></html>

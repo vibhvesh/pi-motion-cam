@@ -6,7 +6,7 @@
 <nav id="tabs">
   <button data-t="live" class="on">🎥 Live</button><button data-t="modules">🧩 Modules</button><button data-t="draw">✏️ Zones</button>
   <button data-t="att">🧑‍💼 Attendance <b id="unkBadge" class="cnt" hidden></b></button><button data-t="events">📜 Events</button>
-  <button data-t="plates">🚗 Plates</button><button data-t="test">🧪 Test file</button><button data-t="settings">⚙️ Settings</button><button data-t="system">🖥️ System</button>
+  <button data-t="plates">🚗 Plates</button><button data-t="test">🧪 Test file / stream</button><button data-t="settings">⚙️ Settings</button><button data-t="system">🖥️ System</button>
 </nav>
 <main>
 <section id="t_live" class="tab"><img id="live" alt="live stream" src=""><div class="hint" id="liveInfo"></div></section>
@@ -57,6 +57,15 @@
     <div id="tDrop" class="hint" style="border:1px dashed #7aa2f7;border-radius:8px;padding:10px;text-align:center">…or drop a file here</div>
     <div class="hint" id="tProg"></div><img id="tLive" alt="" style="width:100%;border-radius:10px;background:#000" hidden>
     <div id="tRes"></div><details><summary class="hint">Process log</summary><pre id="tLog"></pre></details></div>
+  <div class="card"><h3>📡 Live stream test</h3>
+    <p class="hint">Paste an <b>RTSP</b> (IP camera), <b>HLS .m3u8</b>, <b>MJPEG</b> or <b>YouTube live</b> link — or pick a sample — and the Pi plays it through the same pipeline as the camera (enabled modules, detector, tracker, overlays) for the chosen time. Separate low-priority process: the live camera keeps running; results go to a temp folder; Telegram is off unless ticked. YouTube needs <code>yt-dlp</code> (<code>./venv/bin/pip install -U yt-dlp</code>).</p>
+    <div class="row"><select id="sSample"><option value="">— sample streams —</option></select></div>
+    <form id="streamForm" class="row"><input id="sUrl" type="text" placeholder="rtsp://user:pass@192.168.1.50:554/stream1  ·  https://…/playlist.m3u8  ·  https://www.youtube.com/watch?v=…" style="flex:1;min-width:18em" required autocomplete="off">
+      <label class="chk">Run for <input type="number" id="sDur" value="60" min="10" max="3600" style="width:5em"> s</label>
+      <label class="chk"><input type="checkbox" id="sTg" value="1"> Send Telegram alerts</label>
+      <button class="primary" id="sRun">▶ Start</button><button type="button" id="sStop" hidden>■ Stop</button></form>
+    <div class="hint" id="sInfo"></div><div class="hint" id="sProg"></div><img id="sLive" alt="" style="width:100%;border-radius:10px;background:#000" hidden>
+    <div id="sRes"></div><details><summary class="hint">Process log</summary><pre id="sLog"></pre></details></div>
 </section>
 
 <section id="t_settings" class="tab" hidden>
@@ -78,5 +87,6 @@
 </section>
 </main>
 <div id="toasts"></div>
-<script src="/static/app.js?v=2"></script>
+<script src="/static/app.js?v=3"></script>
+<script src="/static/streamtest.js?v=3"></script>
 </body></html>

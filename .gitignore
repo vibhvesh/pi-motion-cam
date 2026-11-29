@@ -18,3 +18,6 @@ config.yaml.bak
 config.yaml.tmp
 config.yaml.upstream
 config.yaml.user
+tools/bin/
+tools/auto.crt
+tools/auto.key

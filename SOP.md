@@ -95,6 +95,15 @@ Use recorded clips from the **actual camera position** so a setting change can b
 6. Test clips contain personal data. Delete them when you're done, and never use footage of people who haven't been informed (§11).
 7. There is no helmet/vest (PPE) module, so PPE can't be tested.
 
+## 5b. Testing with a live stream (RTSP / HLS / YouTube)
+Use this to check modules against real, continuous footage, or to try an IP camera before mounting it.
+1. **Pi dashboard → 🧪 Test → 📡 Live stream test:** pick a sample (farm barn, town crossroads, beach promenade, field highway…) or paste your URL, set *Run for* (e.g. 60–300 s), press ▶ Start. It runs in a separate low-priority process; the live camera keeps recording and results go to the temp folder, not the real logs. Telegram stays off unless ticked.
+2. **IP camera:** paste `rtsp://user:pass@<camera-ip>:554/<path>` (path from the camera's manual, e.g. `/stream1`, `/h264`, `/cam/realmonitor?channel=1&subtype=0`). The password is masked in the dashboard. RTSP is pulled over TCP.
+3. **No IP camera?** Run `./tools/rtsp_relay.sh` on the Pi and use the *RTSP test* sample `rtsp://127.0.0.1:8554/farm`. It re-publishes the barn cam as RTSP (needs `sudo apt install -y ffmpeg`).
+4. **Web app:** 📡 Stream URL plays HLS/MJPEG/mp4 links that allow CORS (the two DelDOT samples). RTSP and YouTube are refused with an explanation, because no browser can analyse them; use the dashboard for those.
+5. Draw lines/zones to match the sample scene first (🧩 Modules / ✏️ Zones use your real camera's geometry). Otherwise counters and tripwires may never be crossed.
+6. Public cams are other people's footage: use them for testing only, never record or publish them. US cams are dark roughly 05:30–17:30 IST.
+
 ## 6. Enrollment SOP (attendance)
 **Photo quality**
 - Take **5–10 photos per person**: frontal, about ±20° left and right, slightly up and down, with and without glasses, in the entrance's real lighting.

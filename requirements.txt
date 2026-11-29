@@ -7,3 +7,4 @@ numpy
 Flask>=2.2
 waitress>=2.1
 ruamel.yaml>=0.17
+yt-dlp>=2025.1.1     # YouTube URLs in the 📡 Live stream test / main.py --source

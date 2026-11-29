@@ -1,0 +1,68 @@
+{
+ "_note": "Sample public live streams for testing live analysis. Shared by the web app (docs/js/stream.js) and the Pi dashboard (modules/streamsource.py). Verified 2026-11-29 (IST evening = US morning; US cams are dark roughly 05:30-17:30 IST); public cams go offline sometimes - check the dashboard log if one fails.",
+ "samples": [
+  {
+   "id": "farm_barn_yt",
+   "kind": "youtube",
+   "scene": "farm",
+   "name": "Farm Sanctuary - main cow barn & pasture (New York, USA) - YouTube live",
+   "url": "https://www.youtube.com/watch?v=CvhjgMSzKWI",
+   "shows": "Cows/goats in a barn and fenced pasture (explore.org). Test: animal, perimeter/zone, motion.",
+   "browser": false
+  },
+  {
+   "id": "traffic_town_yt",
+   "kind": "youtube",
+   "scene": "traffic",
+   "name": "Coldwater MI - 4 Corners downtown intersection - YouTube live",
+   "url": "https://www.youtube.com/watch?v=1H0iTzv2jiQ",
+   "shows": "Town-centre crossroads with cars, trucks and pedestrians. Test: plates (far), counter, zone, loitering.",
+   "browser": false
+  },
+  {
+   "id": "beach_walk_yt",
+   "kind": "youtube",
+   "scene": "people",
+   "name": "Hollywood Beach Broadwalk, Florida - YouTube live (City of Hollywood)",
+   "url": "https://www.youtube.com/live/cmkAbDUEoyA",
+   "shows": "Busy beachfront promenade: lots of walkers, joggers, cyclists, food truck. Best for people detection, zones, counter, loitering/crowd.",
+   "browser": false
+  },
+  {
+   "id": "town_square_yt",
+   "kind": "youtube",
+   "scene": "traffic",
+   "name": "Jackson Hole Town Square, Wyoming - YouTube live (SeeJH)",
+   "url": "https://www.youtube.com/live/1EiC9bvVGnk",
+   "shows": "Town-square crossroads with cars, pickups and pedestrians (dark/lit at night in US Mountain time). Test: vehicles, zones, counter.",
+   "browser": false
+  },
+  {
+   "id": "field_us301_hls",
+   "kind": "hls",
+   "scene": "field",
+   "name": "DelDOT - US 301 @ Levels Rd (farm fields beside highway, Delaware USA) - HLS",
+   "url": "https://video.deldot.gov/live/NCAM141.stream/playlist.m3u8",
+   "shows": "Open farmland and a rural highway with passing cars/trucks. Test: perimeter line, animal, vehicles.",
+   "browser": true
+  },
+  {
+   "id": "traffic_us13_hls",
+   "kind": "hls",
+   "scene": "traffic",
+   "name": "DelDOT - US 13 @ Rd 88, Dover (highway junction, Delaware USA) - HLS",
+   "url": "https://video.deldot.gov/live/KCAM004.stream/playlist.m3u8",
+   "shows": "Busy divided highway + crosswalk, steady car/truck traffic. Test: counter, zones, vehicles.",
+   "browser": true
+  },
+  {
+   "id": "rtsp_local_relay",
+   "kind": "rtsp",
+   "scene": "farm",
+   "name": "RTSP test - Farm Sanctuary barn cam re-published as RTSP on the Pi (run ./tools/rtsp_relay.sh first)",
+   "url": "rtsp://127.0.0.1:8554/farm",
+   "shows": "Same cow-barn cam re-published as RTSP by MediaMTX on the Pi - tests the exact RTSP path an IP camera uses.",
+   "browser": false
+  }
+ ]
+}

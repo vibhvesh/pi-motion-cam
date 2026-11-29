@@ -70,6 +70,26 @@ Click **📁 Test with file** under the video, or drag and drop a file onto the 
 - Telegram is **off** for test files unless you tick *Send Telegram alerts for test files*.
 - **📷 Back to camera** returns to the live camera.
 
+### Test with a live stream URL (web app v10)
+Click **📡 Stream URL**, paste a link or pick a sample, then **▶ Play & analyse**. The stream plays in the video area and goes through the same per-frame pipeline as the camera; **■ Stop** shows a summary. Events are tagged `source=stream:<host>`.
+- **Works in the browser:** HLS `.m3u8` (via hls.js; native on iOS Safari), MJPEG over http(s), and direct mp4/webm — **only if the server sends CORS headers** (otherwise the browser lets you watch but not read pixels, and the app says so instead of faking results). Stalled HLS is rebuilt automatically after 30 s.
+- **Doesn't work in any browser:** **RTSP** (browsers don't speak RTSP) and **YouTube** (YouTube blocks other pages from reading its pixels). The app refuses these with an explanation; use the **Pi dashboard → 🧪 Test → 📡 Live stream test**, which handles all of them.
+
+### Sample public live streams (`docs/streams.json`, used by both the web app and the Pi dashboard)
+Checked working 2026-11-29. Public cams go offline or move (DOT cams are PTZ) sometimes. US cams are dark roughly 05:30–17:30 IST.
+
+| Sample | Kind | Shows | Browser? |
+|---|---|---|---|
+| [Farm Sanctuary main cow barn](https://www.youtube.com/watch?v=CvhjgMSzKWI) | YouTube | cows/goats in barn + fenced pasture (NY) | Pi only |
+| [Coldwater MI 4 Corners](https://www.youtube.com/watch?v=1H0iTzv2jiQ) | YouTube | downtown crossroads, cars + pedestrians | Pi only |
+| [Hollywood Beach Broadwalk FL](https://www.youtube.com/live/cmkAbDUEoyA) | YouTube | busy beach promenade, many people | Pi only |
+| [Jackson Hole Town Square WY](https://www.youtube.com/live/1EiC9bvVGnk) | YouTube | town-square intersection, cars + people | Pi only |
+| DelDOT US 301 @ Levels Rd `https://video.deldot.gov/live/NCAM141.stream/playlist.m3u8` | HLS | farm fields beside a rural highway | ✅ |
+| DelDOT US 13 @ Rd 88 `https://video.deldot.gov/live/KCAM004.stream/playlist.m3u8` | HLS | divided highway + crosswalk traffic | ✅ |
+| `rtsp://127.0.0.1:8554/farm` | RTSP | the barn cam re-published as RTSP by `tools/rtsp_relay.sh` | Pi only |
+
+**Why an RTSP relay instead of a public RTSP URL?** Almost every "public RTSP test camera" on the internet is dead or firewalled now. `./tools/rtsp_relay.sh [source-url] [name]` downloads MediaMTX (one binary), re-publishes any HLS/YouTube cam as `rtsp://<pi>:8554/<name>` and reconnects if the source drops. That tests exactly the code path a real IP camera (`rtsp://user:pass@192.168.1.50:554/stream1`) uses. VLC on your phone can open it too.
+
 ## Pi dashboard (local web GUI)
 
 The Pi serves its own management dashboard at **http://&lt;pi-ip&gt;:8080** (the installer prints the exact URL; `http://<hostname>.local:8080` usually works too). Open it from a phone or PC on the same Wi‑Fi/LAN.
@@ -82,7 +102,7 @@ The Pi serves its own management dashboard at **http://&lt;pi-ip&gt;:8080** (the
 | 🧑‍💼 Attendance | **Unknown faces queue**: thumbnails from `unknown_faces/` with a name box → Enter or Save moves the photo to `known_faces/<name>/` (re-encoded automatically), or Discard. Bulk-upload enrollment photos for a name, list/delete known people, today's (or any day's) attendance log + CSV export |
 | 📜 Events | Unified event log with snapshots; filter by date, module, severity, text; CSV |
 | 🚗 Plates | Plate log, vehicles currently inside, watchlist editor, CSV |
-| 🧪 Test file | Upload an image or video (jpg/png/mp4/avi/mov/mkv/webm, ≤ 200 MB). It runs through the same `main.py` pipeline (`--source`, `modules/filesource.py` replaces picamera2) in a separate `nice`/`ionice` low-priority process. The live camera keeps running. You see an annotated MJPEG progress view, a result summary, events and annotated snapshots. Outputs go to a temp folder (the last 5 runs are kept), never to your real logs. Telegram is optional and off by default |
+| 🧪 Test file / stream | **📡 Live stream test:** paste an RTSP / HLS / MJPEG / YouTube URL (or pick a sample), set *Run for N s* (10–3600) and press ▶ Start. It runs `main.py --source <url> --duration N` (`modules/streamsource.py`) in a separate low-priority process: annotated MJPEG view, live counts, then events + snapshots. Telegram is off unless ticked. YouTube is resolved with `yt-dlp` and re-resolved on reconnect; drops reconnect automatically. **🧪 Test file:** upload an image or video (jpg/png/mp4/avi/mov/mkv/webm, ≤ 200 MB). It runs through the same `main.py` pipeline (`--source`, `modules/filesource.py` replaces picamera2) in a separate `nice`/`ionice` low-priority process. The live camera keeps running. You see an annotated MJPEG progress view, a result summary, events and annotated snapshots. Outputs go to a temp folder (the last 5 runs are kept), never to your real logs. Telegram is optional and off by default |
 | ⚙️ Settings | Telegram bot token / chat id + **Send test**, camera/motion/detector settings, dashboard password |
 | 🖥️ System | CPU temperature, disk, memory, load, uptime, start/stop/restart the camera service, view its logs |
 
@@ -91,6 +111,7 @@ The Pi serves its own management dashboard at **http://&lt;pi-ip&gt;:8080** (the
 - The camera process shares frames with the dashboard via `/dev/shm/pi-motion-cam/` (`live.jpg`, `status.json`, ~5 fps, 960 px; tune `web.live_fps` / `live_width`).
 - Run it by hand: `./venv/bin/python -m webui.server [--port 8080]`.
 - Offline file test from the shell: `./venv/bin/python main.py --source clip.mp4 --out /tmp/test1 [--frames 10] [--telegram]`. This writes `result.json`, plus `events/`, `captures/` and so on under `--out`.
+- Live stream test from the shell: `./venv/bin/python main.py --source <rtsp://…|https://….m3u8|https://www.youtube.com/live/…> --duration 60 --out /tmp/s1`. YouTube needs `./venv/bin/pip install -U yt-dlp` (in requirements.txt). If YouTube answers "confirm you're not a bot", the resolver retries with other player clients; you can also export a `cookies.txt` and set `PMC_YTDLP_COOKIES=/path/cookies.txt`. Streams are analysed live: the reader keeps only the newest frame, HLS segments are played back at the source fps, and a dropped stream reconnects (1→10 s backoff; 20→120 s for YouTube so the IP doesn't get rate-limited).
 - There is no helmet/vest (PPE) module, so file tests can't check for PPE either.
 
 ## Raspberry Pi install
@@ -185,6 +206,10 @@ modules/behavior.py     4 5  fall, fight (experimental)
 modules/scene.py        12 13  tamper, fire/smoke (experimental)
 webui/server.py         Pi dashboard (Flask, port 8080); webui/static/ = its UI
 modules/filesource.py   FileSource: image/video replacing picamera2 for --source tests
+modules/streamsource.py StreamSource: RTSP/HLS/MJPEG/YouTube live stream replacing picamera2 (reconnect, yt-dlp)
+modules/streamurls.py   stream URL helpers + loads docs/streams.json (no OpenCV import)
+webui/streamtest.py     dashboard 📡 Live stream test API; webui/static/streamtest.js = its UI
+tools/rtsp_relay.sh     MediaMTX + ffmpeg: re-publish an HLS/YouTube cam as rtsp://<pi>:8554/<name>
 tests/                  Flask test-client, main.py mock-camera and Playwright tests
-docs/                   the web app (GitHub Pages): js/core.js, js/ui.js, js/modules/*.js
+docs/                   the web app (GitHub Pages): js/core.js, js/ui.js, js/modules/*.js, js/stream.js + js/streamui.js (📡 Stream URL), streams.json (samples)
 ```

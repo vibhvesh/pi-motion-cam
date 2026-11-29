@@ -1,7 +1,7 @@
 /* Pi Motion Cam web — core: camera, detection, tracking, pose, event bus, Telegram, module registry. */
 'use strict';
 const SC = (() => {
-  const VERSION = '9';
+  const VERSION = '10';
   const $ = id => document.getElementById(id);
   const LS = {
     get: (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
@@ -395,6 +395,6 @@ const SC = (() => {
   }
 
   return { VERSION, $, LS, esc, G, saveG, S, PATHS, ANIMALS, VEHICLES, geo, torsoAngle, modules, register, resetCounts, emit, telegram, toast, status,
-    start, stop, switchCamera, init, startFile, finishFile, stopFile, startEdit, drawPoly, snapshot, saveEvents, initBackend, loadPose, moving };
+    start, stop, switchCamera, init, startFile, useVideoEl, beginSource, loadModels, finishFile, stopFile, startEdit, drawPoly, snapshot, saveEvents, initBackend, loadPose, moving };
 })();
 const UI = {};

@@ -727,10 +727,10 @@ def api_test_status(tid):
         res = json.loads((out / "result.json").read_text())
         for e in res.get("events", []):
             e["snapshot"] = Path(e["snapshot"]).name if e.get("snapshot") else ""
-            e["source"] = "file:" + meta["name"]
+            e["source"] = meta.get("source") or ("file:" + meta["name"])
     log_tail = (d / "log.txt").read_text()[-3000:] if (d / "log.txt").exists() else ""
     rc = p.poll() if p else None
-    return jsonify(id=tid, name=meta["name"], running=running, returncode=rc, progress=st.get("progress"),
+    return jsonify(id=tid, name=meta["name"], kind=meta.get("kind", "file"), running=running, returncode=rc, progress=st.get("progress"),
                    counts=st.get("counts"), result=res, log=log_tail,
                    failed=(not running and res is None) or (rc not in (None, 0)))
 
@@ -753,7 +753,7 @@ def api_test_stream(tid):
 
     def gen():
         last, idle = None, 0
-        while idle < 50:
+        while idle < 300:   # 30 s without a new frame while running (slow stream reconnects) -> end
             try:
                 mt = live.stat().st_mtime
                 if mt != last:
@@ -764,9 +764,10 @@ def api_test_stream(tid):
                 pass
             p = _tests.get(tid)
             if not (p and p.poll() is None):
-                idle += 10  # finished: send the last frame, then end the stream soon
+                idle += 60  # finished: send the last frame, then end the stream soon
             time.sleep(0.1)
-            idle += 1
+            if last is not None or not (p and p.poll() is None):
+                idle += 1   # still connecting (e.g. resolving YouTube) -> keep waiting
     return Response(gen(), mimetype="multipart/x-mixed-replace; boundary=frame", headers={"Cache-Control": "no-store"})
 
 
@@ -781,6 +782,12 @@ def api_test_last(tid):
 @auth
 def api_test_capture(tid, fn):
     return send_file(safe_file(test_dir(tid) / "out" / "captures", fn))
+
+
+# ---------- 📡 live stream test (own module; reuses the test-run machinery above) ----------
+from webui import streamtest  # noqa: E402
+
+streamtest.register(app, auth, TEST_ROOT, _tests, _running, _cleanup, BASE, CONFIG)
 
 
 def main():
