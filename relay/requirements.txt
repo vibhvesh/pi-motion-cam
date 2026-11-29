@@ -1,0 +1,5 @@
+flask>=3.0
+waitress>=3.0
+requests>=2.31
+yt-dlp[default]>=2025.10.22
+deno>=2.4
