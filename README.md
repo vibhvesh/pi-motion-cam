@@ -23,7 +23,7 @@ It comes in two versions with the same modules:
 | 9 | **Animal detection** | Logs animals (cow, dog, horse, sheep, bird, cat, …) | ✅ | `--dnn` |
 | 10 | **Vehicle log (line counting)** | Draw a line; counts vehicles crossing it **one way (A or B) or both ways** and logs direction + running count + snapshot | ✅ | ✅ (`--dnn`) |
 | 14 | **Number plates (ANPR)** | Per tracked vehicle: finds the plate in the box, OCRs it, normalizes to Indian format (e.g. `WB06F5977`), logs IN/OUT time + snapshot, "vehicles currently inside" table, watchlist alerts, CSV. Also "read plate from photo". | tesseract.js (vendored) | pytesseract (`--ocr`) |
-| 11 | **Locked state** *(replaces After-hours)* | Arm it: every object in view is locked with its position. Every 10 s the scene is compared; alert if any locked object **moved**, went **missing**, or a **new** object appeared. Nothing should move. Optional schedule (e.g. only at night) | ✅ | ✅ |
+| 11 | **Locked state** *(replaces After-hours)* | Arm it: every object in view is locked with its position, including **small things the detector does not name** (labelled **Obj 1, Obj 2, …**). Every 10 s the scene is compared; alert if a locked object **moved** or went **missing**, or a **new** named object appeared (`Obj 3 moved` / `Obj 3 missing`, with a snapshot). Nothing should move. Optional schedule | ✅ | ✅ |
 | 12 | **Camera tamper** | Covered or dark, blurred (Laplacian sharpness), moved (scene change) | ✅ | ✅ |
 | 15 | **Farm boundary** | Draw a boundary (touch-friendly). **Alert** when livestock (cow, sheep, horse, dog) goes from outside to inside; **log** every human entry as its own event type. Separate on/off toggles for each, snapshots, counts per boundary | COCO-SSD | MobileNet-SSD |
 | 16 | **Equipment watch** | Locks tractors, vehicles and equipment in view and alerts when one **moves or goes missing** (new objects are ignored) | ✅ | ✅ |
@@ -66,7 +66,10 @@ The web app opens with a **📦 Package** picker: **🐄 Farm monitor**, **🏠 
 Pi: same logic (`modules/farmlogic.py`), config section `farm_boundary` (`cattle_entry`, `human_entry`, `cattle_classes`, `zones`); Equipment watch = `equipment_watch`, Work activity = `work_activity`, Locked state = `locked_state`, Vehicle log = `vehicle_log` (`direction: both|a|b`).
 
 ### Locked state (replaces After-hours)
-**Arm** (or turn on *Auto-lock*, or give it a schedule): for the first seconds it learns the scene and locks every object seen steadily, with its position. Every *Compare every* seconds (default 10) it compares: a locked object that **moved** more than its tolerance, is **missing**, or a **new** object appeared → alert with a snapshot (moved = red box). People who were already there when it locked are tolerated; a new person is "new". *Strictness* sets the tolerance. Re-arm after you deliberately rearrange things. Pi: re-lock by restarting/reloading config.
+**Arm** (or turn on *Auto-lock*, or give it a schedule): for the first seconds it learns the scene and locks every object seen steadily, with its position. Things the detector names (car, bottle, chair, …) stay under those names. **Small / unnamed things** it does not recognise (a pen, a coin, a tool) are found by edge/contour segmentation on a blurred grayscale frame (min. area ≈ 0.1 % of the frame, overlapping regions merged, at most ~30, boxes already covered by a named detection or covering > 40 % of the frame are skipped) and labelled **Obj 1, Obj 2, …**, with their boxes drawn. Every *Compare every* seconds (default 10) it compares: a named object that **moved** or is **missing**, a **new** named object, or an unnamed region that no longer matches its locked patch (`Obj 3 moved` / `Obj 3 missing`) → alert with a snapshot (moved = red box). Unnamed compare uses brightness-normalized cross-correlation in place, plus a local search for a shift, so a small lighting change does not fire. People who were already there when it locked are tolerated; a new person is "new". *Strictness* sets the tolerance (and the unnamed match threshold). Tick *Also lock small / unnamed objects* (on by default). Re-arm after you deliberately rearrange things. Pi: `locked_state.anon` / `anon_threshold` in `config.yaml`; re-lock by restarting/reloading config.
+
+### v14 notes
+Unnamed-object locker is its own module (`docs/js/lockanon.js`, `modules/lockanon.py`), used only by Locked state (not Equipment watch). Busy textured backgrounds (grass, fabric) can produce extra fragments or merge neighbouring articles; very low-contrast or tiny (< 0.1 % of the frame) objects may be missed; a large lighting change or camera shake can still false-alert. Objects that move farther than about a third of the frame are reported as missing rather than moved.
 
 ### Equipment watch
 Same engine, but only for tractors/vehicles/equipment you choose (truck, car, bus, motorcycle, bicycle, chair, bench, suitcase, …): alerts on **moved** or **missing**, ignores new objects and people. The detector has no "tractor" class, so tractors usually come out as *truck* or *car*.
@@ -273,7 +276,9 @@ modules/counter.py      2  in/out line counter
 modules/zones.py        3 6 7 8 9  zone intrusion, perimeter, loitering, occupancy (with learned correction), animal
 modules/behavior.py     4 5  fall, fight (experimental)
 modules/scene.py        12  tamper
-modules/lockwatch.py    pure lock/compare engine · locked.py = Locked state + Equipment watch (modules)
+modules/lockwatch.py    pure lock/compare engine · lockanon.py = unnamed Obj 1, Obj 2, … regions (edge/contour + NCC)
+modules/locked.py       Locked state + Equipment watch (modules)
+docs/js/lockanon.js     unnamed-object locker (web)
 modules/farmlogic.py    pure farm-boundary entry state machine · farm.py = the module
 modules/vehicle.py      vehicle line counting · work.py + workcycle.py = work activity · occlearn.py = crowd correction fit
 modules/presets.py      package presets (farm / home / shop / traffic) applied via `preset:` in config.yaml

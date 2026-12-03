@@ -1,4 +1,4 @@
-"""Playwright + REAL Chrome + REAL COCO-SSD: v13 web app end-to-end. Every module takes a video FILE through the same pipeline.
+"""Playwright + REAL Chrome + REAL COCO-SSD: v13/v14 web app end-to-end. Every module takes a video FILE through the same pipeline.
 Synthetic clips (tests/make_synth_clips.py) have known ground truth; real clips come from /workspace/pi-vision-data/clips (informational rows).
   python tests/test_web_v13.py [--only id,id] [--url https://vibhvesh.github.io/pi-motion-cam/] [--workers 5]
 Screenshots (phone 412x915 + desktop) -> $PMC_SHOTS/farm/ (default /workspace/pi-motion-cam-shots)."""
@@ -51,6 +51,7 @@ CASES = [
     case("mod_locked_missing", CLIPS / "lock_missing.mp4", {"locked": dict(intervalSec=3)}, [R("locked:missing", min=1), R("locked:moved", eq=0)], shot_on="locked:missing"),
     case("mod_locked_added", CLIPS / "lock_added.mp4", {"locked": dict(intervalSec=3)}, [R("locked:added", min=1), R("locked:moved", eq=0), R("locked:missing", eq=0)], shot_on="locked:added"),
     case("mod_locked_quiet", CLIPS / "work_still.mp4", {"locked": dict(intervalSec=3)}, [R("locked:moved", eq=0), R("locked:missing", eq=0), R("locked:added", eq=0)]),
+    case("mod_locked_anon_phone", CLIPS / "lock_anon.mp4", {"locked": dict(intervalSec=3, anon=True)}, [R("locked:moved", min=1), R("locked:missing", min=1)], shot_on="locked:moved", view="phone", tab=True, extras={"anon_msgs": "JSON.parse(localStorage.sc_events||'[]').filter(e=>e.module==='locked'&&/^Obj \\d/.test(e.msg)).map(e=>e.msg)"}),
     case("mod_equipment_moved", CLIPS / "lock_moved.mp4", {"equipment": dict(intervalSec=3, classes=["cow", "horse", "sheep"])}, [R("equipment:moved", min=1)], shot_on="equipment:moved"),
     case("mod_equipment_missing", CLIPS / "lock_missing.mp4", {"equipment": dict(intervalSec=3, classes=["cow", "horse", "sheep"])}, [R("equipment:missing", min=1)]),
     case("mod_equipment_ignores_new", CLIPS / "lock_added.mp4", {"equipment": dict(intervalSec=3, classes=["cow", "horse", "sheep"])}, [R("equipment:added", eq=0), R("equipment:moved", eq=0), R("equipment:missing", eq=0)]),
@@ -123,6 +124,10 @@ def play(pg, c, out, shot):
     pg.set_input_files("#testFile", c["clip"])
     evs, shot_done = finish_wait(pg, c, out, shot)
     for name, js in c["extras"].items(): out.setdefault("extra", {})[name] = pg.evaluate(js)
+    if c["id"] == "mod_locked_anon_phone":
+        msgs = (out.get("extra") or {}).get("anon_msgs") or []
+        if not any(str(m).endswith("moved") for m in msgs) or not any(str(m).endswith("missing") for m in msgs):
+            out["ok"] = False; out["notes"].append("Obj moved/missing messages: " + repr(msgs))
     if c["id"] == "mod_work_bob":
         import re
         first = next((e["msg"] for e in evs if e["t"] == "work_started"), ""); m = re.search(r"~(\d+) repeated", first)
@@ -195,7 +200,7 @@ def flow_occ(pg, c, out, shot, url):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--only"); ap.add_argument("--url"); ap.add_argument("--workers", type=int, default=5); a = ap.parse_args()
-    if not CLIPS.exists() or not (CLIPS / "work_bob.mp4").exists(): subprocess.run([sys.executable, str(ROOT / "tests/make_synth_clips.py"), str(CLIPS)], check=True)
+    if not CLIPS.exists() or not (CLIPS / "work_bob.mp4").exists() or not (CLIPS / "lock_anon.mp4").exists(): subprocess.run([sys.executable, str(ROOT / "tests/make_synth_clips.py"), str(CLIPS)], check=True)
     srv = serve(); url = a.url or f"http://127.0.0.1:{srv.server_address[1]}/index.html"
     todo = [c for c in CASES if not a.only or c["id"] in a.only.split(",") or any(c["id"].startswith(o) for o in a.only.split(","))]
     todo = [c for c in todo if c["clip"] == "None" or Path(c["clip"]).exists() or print("SKIP (clip missing):", c["id"])]

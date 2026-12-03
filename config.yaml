@@ -169,6 +169,8 @@ modules:
     interval_seconds: 10              # compare with the locked baseline this often
     active_hours: ""
     cooldown_seconds: 60
+    anon: true                        # also lock small / unnamed regions as Obj 1, Obj 2, …
+    anon_threshold: 0.65              # NCC match threshold (higher = more sensitive to a change)
 
   vehicle_log:               # 11. count vehicles crossing a line (needs detector.type: mobilenet_ssd)
     enabled: false
