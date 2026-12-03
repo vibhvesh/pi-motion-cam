@@ -34,7 +34,8 @@ def load_config(path=None):
     tg = cfg.setdefault("events", {}).setdefault("telegram", {})
     tg["bot_token"] = os.environ.get("TELEGRAM_BOT_TOKEN") or tg.get("bot_token", "")
     tg["chat_id"] = os.environ.get("TELEGRAM_CHAT_ID") or tg.get("chat_id", "")
-    return cfg
+    from modules.presets import apply_preset
+    return apply_preset(cfg)
 
 
 class MotionDetector:

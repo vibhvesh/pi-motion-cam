@@ -1,6 +1,6 @@
 # Pi Motion Cam: modular smart camera (Raspberry Pi 5 + browser)
 
-A smart camera made of separate modules that you switch on one at a time: attendance, in/out counting, restricted areas, fall and fight detection, farm/perimeter intruders, and more.
+A smart camera made of separate modules that you switch on one at a time: attendance, in/out counting, restricted areas, fall and fight detection, farm boundary (cattle and people), locked state, vehicle line counting, work activity, and more.
 It comes in two versions with the same modules:
 
 - **Raspberry Pi 5** with a Camera Module (Python + OpenCV, runs 24/7 as a service)
@@ -19,14 +19,16 @@ It comes in two versions with the same modules:
 | 5 | **Fight / violence** ⚠️ *experimental* | 2+ people close together with high limb/motion energy for N s | MoveNet | pose or motion energy |
 | 6 | **Perimeter / farm** | Tripwire line and/or zones for people **and animals**; night-friendly | COCO-SSD | MobileNet-SSD (`--dnn`) |
 | 7 | **Loitering** | Same person in a zone (or in view) longer than N s | ✅ | ✅ |
-| 8 | **Crowd / occupancy** | Live count, alert above a limit | ✅ | ✅ |
+| 8 | **Crowd / occupancy** | Live count with **raw and corrected** numbers. Type the real number into *Correct count* and it learns a factor/offset (stored in the browser, or `occupancy_corrections.json` on the Pi). Alert above a limit | ✅ | ✅ |
 | 9 | **Animal detection** | Logs animals (cow, dog, horse, sheep, bird, cat, …) | ✅ | `--dnn` |
-| 10 | **Vehicle log** | Logs cars, trucks, buses, motorcycles, bicycles (web) | ✅ | via after_hours / `--dnn` |
+| 10 | **Vehicle log (line counting)** | Draw a line; counts vehicles crossing it **one way (A or B) or both ways** and logs direction + running count + snapshot | ✅ | ✅ (`--dnn`) |
 | 14 | **Number plates (ANPR)** | Per tracked vehicle: finds the plate in the box, OCRs it, normalizes to Indian format (e.g. `WB06F5977`), logs IN/OUT time + snapshot, "vehicles currently inside" table, watchlist alerts, CSV. Also "read plate from photo". | tesseract.js (vendored) | pytesseract (`--ocr`) |
-| 11 | **After-hours activity** | Any person or vehicle during a night window (default 20:00–06:00) | ✅ | ✅ |
+| 11 | **Locked state** *(replaces After-hours)* | Arm it: every object in view is locked with its position. Every 10 s the scene is compared; alert if any locked object **moved**, went **missing**, or a **new** object appeared. Nothing should move. Optional schedule (e.g. only at night) | ✅ | ✅ |
 | 12 | **Camera tamper** | Covered or dark, blurred (Laplacian sharpness), moved (scene change) | ✅ | ✅ |
-| 13 | **Fire / smoke** ⚠️ *experimental* | Color + flicker heuristic. **Not a smoke alarm.** | ✅ | ✅ |
-| — | **Motion snapshots** | The original behaviour: snapshot on motion (+ person) | ✅ | ✅ `motion_alert` |
+| 15 | **Farm boundary** | Draw a boundary (touch-friendly). **Alert** when livestock (cow, sheep, horse, dog) goes from outside to inside; **log** every human entry as its own event type. Separate on/off toggles for each, snapshots, counts per boundary | COCO-SSD | MobileNet-SSD |
+| 16 | **Equipment watch** | Locks tractors, vehicles and equipment in view and alerts when one **moves or goes missing** (new objects are ignored) | ✅ | ✅ |
+| 17 | **Work activity** | At least one person + repetitive motion (digging, hoeing, hammering) → *"work in progress: ~N repeated actions/min, X people"*, periodic progress summaries | ✅ | ✅ |
+| — | **Motion snapshots** | Snapshot only when a tracked object has moved **at least its own size** (box width/height × a multiplier, default 1.0) — a person shifting a little does not fire it, a person walking across does | ✅ | ✅ `motion_alert` |
 | — | **Daily summary** | Counts per module, attendance, vehicles and alerts; export it, or send it to Telegram at a set time | ✅ | ✅ `summaries/` |
 
 Shared across all modules: a single **event bus**. Every event goes into one log (time, module, type, message, snapshot),
@@ -39,7 +41,7 @@ Vehicles come from the detector (COCO-SSD on web, `--dnn` on Pi). For each new v
 Limits: this is generic OCR, not a trained ANPR model. It needs a fairly close, sharp, daylight, front/rear view (plate ≥ ~100 px wide). Expect misreads at night, at an angle, with motion blur, with fancy fonts or two-line plates. Treat reads as hints and check the snapshot.
 
 ### Honest limitations
-- **Fight** and **fire/smoke** are hand-written heuristics, not trained classifiers. Expect false alarms (dancing, sports, sunsets, red clothes) and missed events. Never rely on them for safety.
+- **Fight** is a hand-written heuristic, not a trained classifier. Expect false alarms (dancing, sports) and missed events. Never rely on it for safety. (The experimental fire/smoke module was **removed in v13**.)
 - **Fall** works best with a side or elevated view of the whole body. Lying down on purpose looks like a fall, so tune *Must stay down (s)*.
 - The person detectors are lightweight (COCO-SSD lite / HOG / MobileNet-SSD), so small, distant or heavily occluded people and animals get missed. Tracking is simple centroid/IoU matching, so IDs can swap when people cross close together.
 - On the Pi, HOG detects **people only**. Animals and vehicles need `--dnn`. MobileNet-SSD (VOC classes) knows bird, cat, cow, dog, horse, sheep, car, bus, motorbike and bicycle, but not bear or elephant.
@@ -50,6 +52,45 @@ Limits: this is generic OCR, not a trained ANPR model. It needs a fairly close, 
 - **Fall:** `down_seconds: 2.5`, `drop_fraction: 0.15`; without pose a box that gets wider than tall, or shrinks below 55 % height while dropping, counts as "down".
 - **Fight (experimental):** `energy_threshold: 0.08`.
 - **Tamper:** `hold_seconds: 1.5`, `scene_change: 0.3`, plus layout similarity (`structure_change`) and relative blur (`blur_ratio`) against a reference frame.
+
+### Packages (v13): pick one, not sixteen modules
+The web app opens with a **📦 Package** picker: **🐄 Farm monitor**, **🏠 Home / property security**, **🏬 Shop / public place**, **🚗 Traffic & gate** or **🧩 All modules (advanced)**. A package switches on the right modules with sensible defaults and hides the rest, and shows a one-line live summary. On the Pi, put `preset: farm_monitor` (or `home_security`, `shop`, `traffic`) in `config.yaml` (see the comment at the top of `modules:`); explicit module settings still win.
+
+**🐄 Farm monitor** = *Farm boundary* + *Equipment watch* + *Work activity* (+ camera tamper).
+
+### Farm boundary: cattle alert, human log (v13)
+1. Pick the Farm monitor package → ▶ Start camera or 📁 Test with file. The video pauses on the first frame so you can draw.
+2. Open **🐄 Farm boundary** → **➕ Draw zone**. On a phone: tap the corners (big numbered dots), then tap the first dot or press **Done**. Undo/Cancel buttons sit under the video. Several boundaries are allowed.
+3. **Livestock** (cow, sheep, horse, dog by default) alerts **only when the animal's feet (bottom-centre of its box) go from outside to inside**. Animals already inside when the video starts do not alert. Entry needs 2 confirming frames, leaving needs 3, one animal keeps one identity (the detector often flips cow↔horse; classes are grouped), and a per-boundary cooldown stops spam. **People** entering are written to the log as their own event (`human_entry`).
+4. Two switches (module card and **Settings**): *Alert on cattle entering* and *Log people entering*. Each event has a snapshot, labels and "now inside: N cattle · M people".
+Pi: same logic (`modules/farmlogic.py`), config section `farm_boundary` (`cattle_entry`, `human_entry`, `cattle_classes`, `zones`); Equipment watch = `equipment_watch`, Work activity = `work_activity`, Locked state = `locked_state`, Vehicle log = `vehicle_log` (`direction: both|a|b`).
+
+### Locked state (replaces After-hours)
+**Arm** (or turn on *Auto-lock*, or give it a schedule): for the first seconds it learns the scene and locks every object seen steadily, with its position. Every *Compare every* seconds (default 10) it compares: a locked object that **moved** more than its tolerance, is **missing**, or a **new** object appeared → alert with a snapshot (moved = red box). People who were already there when it locked are tolerated; a new person is "new". *Strictness* sets the tolerance. Re-arm after you deliberately rearrange things. Pi: re-lock by restarting/reloading config.
+
+### Equipment watch
+Same engine, but only for tractors/vehicles/equipment you choose (truck, car, bus, motorcycle, bicycle, chair, bench, suitcase, …): alerts on **moved** or **missing**, ignores new objects and people. The detector has no "tractor" class, so tractors usually come out as *truck* or *car*.
+
+### Vehicle line counting
+Draw a line (A/B arrows show the sides) and choose **Both ways**, **One way: A only** or **One way: B only**. Each crossing logs the direction, class, running A / B / total counts and a snapshot. Counting uses the vehicle's bottom-centre point crossing the line, with tracker identities so one vehicle counts once.
+
+### Crowd count correction
+The crowd card shows **Raw** (detector) and **Corrected**. Type the real number of people into *Actual number* and press **✔ Correct count**; each correction is stored (web: `localStorage`; Pi: `occupancy_corrections.json`, via the dashboard or `POST /api/occupancy/correct`) and the module fits a multiplicative factor or an additive offset (recent corrections weigh more, last 50 kept) and applies it from then on. **Forget corrections** resets it. Alerts use the corrected number.
+
+### Work activity
+Needs a person and repeated motion (a periodic signal in the person's box height/width/position or in the motion energy around people; detrended autocorrelation, period 0.5–6 s, consistent for 4 consecutive seconds). Reports *"Work in progress: ~N repeated actions/min, X people"* when it starts, a summary every *Progress report every* seconds (with the running total), and *"Work stopped"* when the rhythm ends or nobody is in view. It cannot tell *what* work it is, and slow or irregular tasks are not "repeated actions".
+
+### Every module analyses a video file (v13)
+**📁 Test with file** (on Android Chrome too: any video/image from the gallery or Files) and **📡 Stream URL** feed the **same** per-frame pipeline as the camera, so every enabled module runs on a file exactly as it does live. Events are tagged `source=file:<name>`. Modules that need a drawing (farm boundary, counter line, zones, vehicle line) pause the video on the first frame until you draw. On the Pi, `python main.py --source clip.mp4` does the same.
+
+### Linux install (Ubuntu / Debian / Raspberry Pi OS)
+```bash
+git clone https://github.com/vibhvesh/pi-motion-cam && cd pi-motion-cam
+./tools/install_linux.sh                    # venv + OpenCV 4 + deps + MobileNet-SSD + systemd dashboard on :8080
+./tools/install_linux.sh --camera-service   # also run the camera pipeline as a service
+./tools/install_linux.sh --help             # --port N, --no-dnn, --skip-apt, --no-service, --dry-run
+```
+It installs the needed apt packages, creates `venv/` with **OpenCV 4** (`requirements-linux.txt`; OpenCV 5 breaks the detectors), downloads the 23 MB MobileNet-SSD model, writes `pi-motion-cam-web.service` (and `pi-motion-cam.service` with `--camera-service`) into systemd, enables and starts it, and prints the dashboard URL. Re-running is safe. Logs: `journalctl -u pi-motion-cam-web -f`. Uninstall: `sudo systemctl disable --now pi-motion-cam-web pi-motion-cam; sudo rm /etc/systemd/system/pi-motion-cam*.service`. Tested in a clean venv on Debian (dashboard served, `--dry-run` shows every step).
 
 ## Web app
 
@@ -226,9 +267,15 @@ modules/pose.py         optional MoveNet TFLite
 modules/events.py       event bus (CSV, snapshots, Telegram queue) + daily summary
 modules/attendance.py   1  faces + unknown queue + attendance CSV
 modules/counter.py      2  in/out line counter
-modules/zones.py        3 6 7 8 9 11  zone intrusion, perimeter, loitering, occupancy, animal, after-hours
+modules/zones.py        3 6 7 8 9  zone intrusion, perimeter, loitering, occupancy (with learned correction), animal
 modules/behavior.py     4 5  fall, fight (experimental)
-modules/scene.py        12 13  tamper, fire/smoke (experimental)
+modules/scene.py        12  tamper
+modules/lockwatch.py    pure lock/compare engine · locked.py = Locked state + Equipment watch (modules)
+modules/farmlogic.py    pure farm-boundary entry state machine · farm.py = the module
+modules/vehicle.py      vehicle line counting · work.py + workcycle.py = work activity · occlearn.py = crowd correction fit
+modules/presets.py      package presets (farm / home / shop / traffic) applied via `preset:` in config.yaml
+tools/install_linux.sh  Ubuntu/Debian/Pi OS installer (venv, OpenCV 4, systemd service)
+docs/js/farmlogic.js lockwatch.js workcycle.js occlearn.js presets.js   pure logic + package picker (web); modules/{farm,locked,equipment,vehicle,work,occupancy,motion}.js
 webui/server.py         Pi dashboard (Flask, port 8080); webui/static/ = its UI
 modules/filesource.py   FileSource: image/video replacing picamera2 for --source tests
 modules/streamsource.py StreamSource: RTSP/HLS/MJPEG/YouTube live stream replacing picamera2 (reconnect, yt-dlp)

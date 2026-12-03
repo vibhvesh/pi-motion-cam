@@ -1,4 +1,4 @@
-"""Modules 9 & 11: camera tamper (covered / blurred / moved) and EXPERIMENTAL fire/smoke heuristics."""
+"""Module 11: camera tamper (covered / blurred / moved) (fire/smoke was removed in v13)."""
 from collections import deque
 
 import cv2
@@ -53,54 +53,4 @@ class TamperModule(Module):
                           f"Scene changed suddenly — camera moved? (similarity {min(corr, ncc):.2f})")
         if ev and any(e.type == "moved" for e in ev):
             self.ref, self.ref_ts, self.ref_thumb, self.ref_lap = hist, ts, thumb, lap
-        return ev
-
-
-class FireSmokeModule(Module):
-    """EXPERIMENTAL color + flicker heuristic. Expect false positives (sunsets, red clothes, lamps)."""
-    name = "fire_smoke"
-    needs_detection = False
-
-    def __init__(self, cfg, ctx):
-        super().__init__(cfg, ctx)
-        self.min_frac = cfg.get("min_fire_fraction", 0.005)
-        self.flicker = cfg.get("flicker_threshold", 0.3)
-        self.smoke_frac = cfg.get("min_smoke_fraction", 0.15)
-        self.hold = cfg.get("hold_seconds", 4)
-        self.hist = deque(maxlen=20)
-        self.since, self.alerted, self.smoke_since, self.smoke_alerted = None, False, None, False
-        self.prev_small = None
-
-    def process(self, f):
-        small = cv2.resize(f.image, (160, 90))
-        hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
-        b, g, r = cv2.split(small.astype(np.int16))
-        fire = ((r > 180) & (r > g) & (g > b) & (r - b > 60) & (hsv[..., 2] > 170)).astype(np.uint8)
-        frac = float(fire.mean())
-        self.hist.append(frac)
-        flick = float(np.std(self.hist) / (np.mean(self.hist) + 1e-6)) if len(self.hist) > 5 else 0.0
-        ev = []
-        recent = float(np.mean(list(self.hist)[-6:]))
-        if recent >= self.min_frac and flick >= self.flicker:
-            self.since = self.since or f.ts
-            if not self.alerted and f.ts - self.since >= self.hold:
-                self.alerted = True
-                self.count("fire")
-                ev.append(Event(self.name, "fire", f"EXPERIMENTAL: possible fire ({recent * 100:.1f}% flame-colored, flicker {flick:.2f})", "alert"))
-        else:
-            self.since, self.alerted = None, False
-        # smoke: grayish, low-saturation, low-sharpness area that is changing
-        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-        smoke = (hsv[..., 1] < 40) & (hsv[..., 2] > 90) & (hsv[..., 2] < 220)
-        moving = np.abs(gray.astype(np.int16) - self.prev_small) > 8 if self.prev_small is not None else np.zeros_like(smoke)
-        self.prev_small = gray.astype(np.int16)
-        sfrac = float((smoke & moving).mean())
-        if sfrac >= self.smoke_frac:
-            self.smoke_since = self.smoke_since or f.ts
-            if not self.smoke_alerted and f.ts - self.smoke_since >= self.hold:
-                self.smoke_alerted = True
-                self.count("smoke")
-                ev.append(Event(self.name, "smoke", f"EXPERIMENTAL: possible smoke ({sfrac * 100:.0f}% of view)", "warning"))
-        else:
-            self.smoke_since, self.smoke_alerted = None, False
         return ev

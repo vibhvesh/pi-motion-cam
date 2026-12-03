@@ -1,4 +1,4 @@
-"""Playwright: web app responsive layout (v12). Phones 360x800 + 412x915 (touch, Android UA) and desktop 1280x800,
+"""Playwright: web app responsive layout (v13). Phones 360x800 + 412x915 (touch, Android UA) and desktop 1280x800,
 in camera (fake webcam), file (generated mp4) and stream (DelDOT HLS) modes. Asserts no horizontal overflow
 (document scrollWidth <= innerWidth), full-width video, status readable below the video on phones; saves screenshots.
   env: PMC_WEB_URL (live site) · PMC_SHOTS=/workspace/pi-motion-cam-shots · PMC_CHROME"""
@@ -41,7 +41,7 @@ with sync_playwright() as p:
             good = c["sw"] <= c["iw"] and c["bw"] <= c["iw"] and not c["offenders"] and c["stageW"] >= c["cardW"] * 0.85
             if mobile: good &= c["statusBelow"] and c["statusW"] >= 200 and c["statusTop"] >= c["stageBottom"] - 2
             else: good &= not c["statusBelow"]
-            shot = SHOTS / f"web_v12_{name}_{mode}.png"; pg.screenshot(path=str(shot))
+            shot = SHOTS / f"web_v13_{name}_{mode}.png"; pg.screenshot(path=str(shot))
             print(f"{name:8} {mode:7} {'OK ' if good else 'BAD'} {json.dumps(c)} -> {shot}"); ok &= good
         check("idle")
         pg.click("#startBtn"); pg.wait_for_function("SC.S.running", timeout=90000); check("camera"); pg.click("#stopBtn")

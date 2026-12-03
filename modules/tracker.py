@@ -2,6 +2,8 @@
 from collections import deque
 from dataclasses import dataclass, field
 
+from .lockwatch import same
+
 
 @dataclass
 class Detection:
@@ -63,12 +65,17 @@ class Tracker:
         self.max_lost, self.max_dist_frac = max_lost_s, max_dist_frac
 
     def update(self, dets, ts, frame_w):
+        # one animal / vehicle reported as two classes (cow+horse, car+truck) is ONE object: drop the weaker overlapping box
+        dets.sort(key=lambda d: -d.conf)
+        for i in range(len(dets) - 1, 0, -1):
+            if any(same(dets[i].cls, dets[j].cls) and iou(dets[i].box, dets[j].box) > 0.5 for j in range(i)):
+                del dets[i]
         unmatched = set(self.tracks)
         pairs = []
         for di, d in enumerate(dets):
             for tid in self.tracks:
                 t = self.tracks[tid]
-                if t.cls != d.cls:
+                if not same(t.cls, d.cls):
                     continue
                 (cx, cy), (tx, ty) = d.centroid, t.centroid
                 dist = ((cx - tx) ** 2 + (cy - ty) ** 2) ** 0.5
@@ -95,6 +102,10 @@ class Tracker:
 
     @staticmethod
     def _assign(t, d, ts):
+        votes = t.flags.setdefault("_votes", {})                 # the detector relabels (cow<->horse): the track keeps the majority label
+        votes[d.cls] = votes.get(d.cls, 0) + 1
+        if t.cls != d.cls and votes[d.cls] > votes.get(t.cls, 0):
+            t.cls = d.cls
         t.box, t.last_seen = d.box, ts
         x, y, w, h = d.box
         t.history.append((ts, x + w / 2, y + h / 2, w, h))

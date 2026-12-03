@@ -1,4 +1,4 @@
-/* 11. Camera tamper (covered / blurred / moved) and 12. EXPERIMENTAL fire/smoke — run on the small frame every frame */
+/* 11. Camera tamper (covered / blurred / moved) — runs on the small frame every frame */
 SC.register({
   id: 'tamper', name: 'Camera tamper', icon: '🛡️',
   desc: 'Detects when the camera is covered or dark, out of focus or smeared (Laplacian sharpness), or suddenly moved (scene changed).',
@@ -42,35 +42,4 @@ SC.register({
     if (this.st.moved?.alerted) { this.ref = hn; this.refT = now; this.refThumb = thumb; this.refLap = lap; delete this.st.moved; }
   },
   stats() { const l = this.live; return { Covered: this.counts.covered || 0, Blurred: this.counts.blurred || 0, Moved: this.counts.moved || 0, ...(l ? { 'Live': `bright ${l.mean.toFixed(0)} · sharp ${l.lap.toFixed(0)} · sim ${l.corr.toFixed(2)}` } : {}) }; },
-});
-SC.register({
-  id: 'fire', name: 'Fire / smoke', icon: '🔥', experimental: true,
-  desc: 'EXPERIMENTAL color + flicker heuristic, not a certified smoke alarm. Flame-colored pixels that flicker, and grey low-saturation areas that keep changing. Sunsets, red clothing and lamps can trigger it.',
-  defaults: { fireFrac: 0.5, flicker: 0.3, smokeFrac: 15, holdSec: 4, cooldown: 120 },
-  fields: [
-    { k: 'fireFrac', label: 'Min. flame pixels (%)', type: 'range', min: 0.1, max: 10, step: 0.1 },
-    { k: 'flicker', label: 'Min. flicker', type: 'range', min: 0.05, max: 1, step: 0.05 },
-    { k: 'smokeFrac', label: 'Min. smoke area (%)', type: 'range', min: 2, max: 60, step: 1 },
-    { k: 'holdSec', label: 'Must last (s)', type: 'range', min: 1, max: 15, step: 1 },
-  ],
-  hist: [], lastT: 0,
-  onFast(S, now) {
-    if (now - this.lastT < 150) return; this.lastT = now;
-    const d = S.rgba, m = S.mask, n = S.SW * S.SH; let fire = 0, smoke = 0;
-    for (let i = 0; i < n; i++) {
-      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      if (r > 180 && r > g && g > b && r - b > 60 && mx > 170) fire++;
-      else if (m[i] && mx - mn < 25 && mx > 90 && mx < 220) smoke++;
-    }
-    const f = fire / n * 100, s = smoke / n * 100;
-    this.hist.push(f); if (this.hist.length > 20) this.hist.shift();
-    const mean = this.hist.reduce((a, b) => a + b, 0) / this.hist.length, recent = this.hist.slice(-6).reduce((a, b) => a + b, 0) / Math.min(6, this.hist.length);
-    const sd = Math.sqrt(this.hist.reduce((a, b) => a + (b - mean) ** 2, 0) / this.hist.length), flick = this.hist.length > 5 ? sd / (mean + 1e-6) : 0;
-    this.live = { f: recent, flick, s };
-    if (recent >= this.cfg.fireFrac && flick >= this.cfg.flicker) { this.fs ||= now; if (!this.fa && now - this.fs >= this.cfg.holdSec * 1000) { this.fa = true; this.emit('fire', `EXPERIMENTAL: possible fire (${recent.toFixed(1)}% flame pixels, flicker ${flick.toFixed(2)})`, { severity: 'alert' }); } }
-    else { this.fs = null; this.fa = false; }
-    if (s >= this.cfg.smokeFrac) { this.ss ||= now; if (!this.sa && now - this.ss >= this.cfg.holdSec * 1000) { this.sa = true; this.emit('smoke', `EXPERIMENTAL: possible smoke (${s.toFixed(0)}% of view)`, { severity: 'warning' }); } }
-    else { this.ss = null; this.sa = false; }
-  },
-  stats() { const l = this.live; return { Fire: this.counts.fire || 0, Smoke: this.counts.smoke || 0, ...(l ? { Live: `flame ${l.f.toFixed(1)}% · flicker ${l.flick.toFixed(2)} · smoke ${l.s.toFixed(0)}%` } : {}) }; },
 });

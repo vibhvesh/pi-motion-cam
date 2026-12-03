@@ -10,11 +10,3 @@ SC.register({
   },
   stats() { return Object.fromEntries(Object.entries(this.counts)); },
 });
-SC.register({
-  id: 'vehicle', name: 'Vehicle log', icon: '🚗',
-  desc: 'Logs each new vehicle (car, truck, bus, motorcycle, bicycle). Counts appear in the daily summary.',
-  defaults: { telegram: false, classes: SC.VEHICLES, cooldown: 60 },
-  fields: [{ k: 'classes', label: 'Vehicles', type: 'classes', options: SC.VEHICLES }],
-  onDetect(F) { for (const t of F.tracks) if (this.cfg.classes.includes(t.cls) && !t.flags.veh) { t.flags.veh = true; this.emit(t.cls, `Vehicle: ${t.cls} #${t.id}`, { trackId: t.id }); } },
-  stats() { return Object.fromEntries(Object.entries(this.counts)); },
-});

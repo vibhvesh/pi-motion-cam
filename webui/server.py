@@ -304,6 +304,25 @@ def api_status():
                    url=f"http://{lan_ip()}:{wcfg().get('port', 8080)}", hostname=socket.gethostname())
 
 
+@app.route("/api/occupancy/correct", methods=["POST"])
+@auth
+def api_occ_correct():
+    """Crowd count correction: body {"actual": N}. Pairs N with the camera's current raw count and stores it in
+    occupancy_corrections.json; the occupancy module re-learns its correction factor / offset within seconds."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("occlearn", BASE / "modules" / "occlearn.py")   # no cv2 import needed
+    occlearn = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(occlearn)
+    try:
+        actual = int((request.get_json(silent=True) or {}).get("actual"))
+        raw = int(json.loads((live_dir() / "status.json").read_text())["counts"]["occupancy"]["raw"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return jsonify(error="needs {\"actual\": N} and the occupancy module running"), 400
+    p = Path(mcfg("occupancy").get("corrections_file", "occupancy_corrections.json"))
+    model = occlearn.add(p if p.is_absolute() else BASE / p, raw, max(0, actual))
+    return jsonify(ok=True, raw=raw, actual=actual, model=model)
+
+
 @app.route("/api/service/<action>", methods=["POST"])
 @auth
 def api_service(action):

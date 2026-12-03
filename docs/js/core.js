@@ -1,7 +1,7 @@
 /* Pi Motion Cam web — core: camera, detection, tracking, pose, event bus, Telegram, module registry. */
 'use strict';
 const SC = (() => {
-  const VERSION = '12';
+  const VERSION = '13';
   const $ = id => document.getElementById(id);
   const LS = {
     get: (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
@@ -128,17 +128,21 @@ const SC = (() => {
 
   // ---------- tracker (greedy IoU + distance, stable IDs) ----------
   function iou(a, b) { const ix = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])), iy = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1])); const i = ix * iy, u = a[2] * a[3] + b[2] * b[3] - i; return u ? i / u : 0; }
+  function dedupe(dets) {   // in place: drop the lower-score box when a same-group box overlaps it (IoU > 0.5)
+    dets.sort((a, b) => b.score - a.score);
+    for (let i = dets.length - 1; i > 0; i--) for (let j = 0; j < i; j++) if (SLock.same(dets[i].cls, dets[j].cls) && iou(dets[i].box, dets[j].box) > 0.5) { dets.splice(i, 1); break; }
+  }
   function track(dets, now) {
     const pairs = [], W = S.W;
     for (const [di, d] of dets.entries()) for (const t of S.tracks.values()) {
-      if (t.cls !== d.cls) continue;
+      if (!SLock.same(t.cls, d.cls)) continue;   // v13: one animal / vehicle the detector keeps relabelling (cow<->horse, car<->truck) stays ONE track
       const dist = Math.hypot(d.box[0] + d.box[2] / 2 - (t.box[0] + t.box[2] / 2), d.box[1] + d.box[3] / 2 - (t.box[1] + t.box[3] / 2));
       const ov = iou(d.box, t.box); if (dist > 0.25 * W && !ov) continue;
       pairs.push([ov - dist / W, di, t.id]);
     }
     pairs.sort((a, b) => b[0] - a[0]);
     const usedD = new Set(), usedT = new Set();
-    const assign = (t, d) => { t.box = d.box; t.score = d.score; t.last = now; t.hist.push([now, t.box[0] + t.box[2] / 2, t.box[1] + t.box[3] / 2, t.box[2], t.box[3]]); if (t.hist.length > 60) t.hist.shift(); d.id = t.id; };
+    const assign = (t, d) => { const v = t.votes ||= {}; v[d.cls] = (v[d.cls] || 0) + 1; if (t.cls !== d.cls && v[d.cls] > (v[t.cls] || 0)) t.cls = d.cls; t.box = d.box; t.score = d.score; t.last = now; t.hist.push([now, t.box[0] + t.box[2] / 2, t.box[1] + t.box[3] / 2, t.box[2], t.box[3]]); if (t.hist.length > 60) t.hist.shift(); d.id = t.id; };
     for (const [, di, tid] of pairs) { if (usedD.has(di) || usedT.has(tid)) continue; usedD.add(di); usedT.add(tid); assign(S.tracks.get(tid), dets[di]); }
     dets.forEach((d, di) => { if (usedD.has(di)) return; const t = { id: S.nextId++, cls: d.cls, box: d.box, first: now, last: now, hist: [], flags: {}, pose: null, poseHist: [] }; S.tracks.set(t.id, t); assign(t, d); });
     for (const [id, t] of S.tracks) if (now - t.last > 3500) S.tracks.delete(id);
@@ -225,6 +229,7 @@ const SC = (() => {
       const dets = preds.map(p => ({ cls: p.class, score: p.score, box: [p.bbox[0] / S.vx, p.bbox[1] / S.vy, p.bbox[2] / S.vx, p.bbox[3] / S.vy] }))
         .filter(d => d.score >= (d.cls === 'person' ? minConf : minConf * 0.9))
         .filter(d => d.cls === 'person' || d.box[2] * d.box[3] < 0.55 * S.W * S.H);   // v12: a non-person box over >55% of the frame is the lite model's whole-scene false positive
+      dedupe(dets);   // v13: the same animal reported as both cow and horse (per-class NMS) is ONE object
       S.dets = dets;
       const tracks = track(dets, now);
       const people = tracks.filter(t => t.cls === 'person');
@@ -288,20 +293,27 @@ const SC = (() => {
   }
   function drawEdit(c, W, H) {
     const e = S.edit; drawPoly(c, e.pts, W, H, '#ffffff', null, false);
-    c.fillStyle = '#fff'; for (const [x, y] of e.pts) { c.beginPath(); c.arc(x * W, y * H, Math.max(5, W / 120), 0, 7); c.fill(); }
+    const rad = Math.max(9, W / 55);   // big dots: easy to see and to tap the first one on a phone
+    if (e.kind === 'zone' && e.pts.length >= 3) { c.save(); c.setLineDash([8, 6]); c.beginPath(); c.moveTo(e.pts.at(-1)[0] * W, e.pts.at(-1)[1] * H); c.lineTo(e.pts[0][0] * W, e.pts[0][1] * H); c.stroke(); c.restore(); }
+    e.pts.forEach(([x, y], i) => { c.fillStyle = i ? '#fff' : '#ffb000'; c.beginPath(); c.arc(x * W, y * H, rad, 0, 7); c.fill(); c.fillStyle = '#000'; c.font = `bold ${Math.round(rad * 1.2)}px system-ui`; c.textAlign = 'center'; c.fillText(String(i + 1), x * W, y * H + rad * 0.42); c.textAlign = 'left'; });
   }
 
   // ---------- geometry editor (touch friendly) ----------
   function startEdit(m, kind, done) {
-    S.edit = { m, kind, pts: [], done };
+    S.edit = { m, kind, pts: [], done, paused: false };
+    const v = S.video;   // freeze the picture while drawing so the boundary lands where you tap (resumed in finishEdit)
+    if (v && typeof v.pause === 'function' && !v.paused && !v.ended && v.readyState >= 2) { try { v.pause(); S.edit.paused = true; } catch { } }
     $('editBar').hidden = false;
-    $('editMsg').textContent = kind === 'line' ? `${m.name}: tap 2 points for the line` : `${m.name}: tap the zone corners (3+), then Done`;
+    $('editMsg').textContent = kind === 'line' ? `${m.name}: tap 2 points for the line` : `${m.name}: tap the corners (3+) around the area — tap the first dot again or press Done to close it`;
     $('stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!S.running) draw();
   }
   function finishEdit(ok) {
     const e = S.edit; S.edit = null; $('editBar').hidden = true;
     if (ok && e && ((e.kind === 'line' && e.pts.length === 2) || (e.kind === 'zone' && e.pts.length >= 3))) e.done(e.pts.map(([x, y]) => [+x.toFixed(3), +y.toFixed(3)]));
     else if (ok) toast(e?.kind === 'line' ? 'A line needs 2 points' : 'A zone needs at least 3 points', 'warning');
+    if (e?.paused && S.video?.paused) S.video.play?.().catch(() => { });
+    if (!S.running) draw();
   }
   function overlayPoint(ev) {
     const r = S.overlay.getBoundingClientRect(), W = S.W, H = S.H, sc = Math.min(r.width / W, r.height / H);
@@ -425,7 +437,9 @@ const SC = (() => {
       const v = S.video; v.muted = true; v.playsInline = true; v.src = url; v.playbackRate = opt.speed || 1;
       await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('This browser cannot decode this video (try mp4/H.264 or webm)')); });
       v.onended = () => finishFile();
-      beginSource(); await v.play().catch(() => {});
+      beginSource();
+      if (modules.some(m => m.cfg.enabled && m.needsDraw?.())) { v.pause(); v.currentTime = 0; toast('Paused on the first frame — draw the boundary (Modules → ➕ Draw zone), then press ▶ Play', 'warning'); }   // e.g. farm module with no boundary yet
+      else await v.play().catch(() => {});
     } else {
       const im = new Image(); im.src = url;
       await im.decode().catch(() => { throw new Error('Cannot decode this image'); });
@@ -459,14 +473,16 @@ const SC = (() => {
     S.small = document.createElement('canvas'); S.sctx = S.small.getContext('2d', { willReadFrequently: true });
     S.overlay.addEventListener('pointerdown', ev => {
       if (!S.edit) return; ev.preventDefault();
-      S.edit.pts.push(overlayPoint(ev)); if (!S.running) draw();
-      if (S.edit.kind === 'line' && S.edit.pts.length === 2) finishEdit(true);
+      const p = overlayPoint(ev), e = S.edit, r = S.overlay.getBoundingClientRect();
+      if (e.kind === 'zone' && e.pts.length >= 3 && Math.hypot((p[0] - e.pts[0][0]) * r.width, (p[1] - e.pts[0][1]) * r.height) < 28) return finishEdit(true);   // tap the first dot (28 css px) to close
+      e.pts.push(p); if (!S.running) draw();
+      if (e.kind === 'line' && e.pts.length === 2) finishEdit(true);
     });
     $('editDone').onclick = () => finishEdit(true); $('editCancel').onclick = () => finishEdit(false);
     $('editUndo').onclick = () => { S.edit?.pts.pop(); if (!S.running) draw(); };
   }
 
   return { VERSION, $, LS, esc, G, saveG, S, PATHS, ANIMALS, VEHICLES, geo, torsoAngle, modules, register, resetCounts, emit, telegram, toast, status,
-    start, stop, switchCamera, init, startFile, useVideoEl, beginSource, loadModels, finishFile, stopFile, startEdit, drawPoly, snapshot, saveEvents, initBackend, loadPose, moving, fallbackBackend, setBackendPref, backendOrder };
+    start, stop, switchCamera, init, startFile, useVideoEl, beginSource, loadModels, finishFile, stopFile, startEdit, drawPoly, draw, snapshot, saveEvents, initBackend, loadPose, moving, fallbackBackend, setBackendPref, backendOrder };
 })();
 const UI = {};

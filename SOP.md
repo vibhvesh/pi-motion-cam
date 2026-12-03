@@ -8,7 +8,7 @@ Everything here is based on the code and `config.yaml` in this repo. Setting nam
 ## 1. Purpose & scope
 - **Purpose:** run a local smart camera that detects motion and people, logs events with snapshots, takes face-recognition attendance, counts people in and out, watches zones and lines, reads number plates and sends Telegram alerts. All of this runs on-device, with no cloud video.
 - **In scope:** installing, configuring, enrolling people, daily operation, tuning, incident handling, privacy, security and troubleshooting.
-- **Out of scope:** life-safety use. `fire_smoke` and `fight` are **EXPERIMENTAL heuristics**: `fire_smoke` is *not a smoke alarm*, and `fight` is not a reliable violence detector. Never use either as the only safety system.
+- **Out of scope:** life-safety use. `fight` is an **EXPERIMENTAL heuristic** and not a reliable violence detector; never use it as the only safety system. (The fire/smoke module was removed in v13: use a real smoke/fire alarm.)
 
 ## 2. Roles
 | Role | Who | Responsibilities |
@@ -29,7 +29,7 @@ The dashboard has a **single shared password** (`web.password`). There are no pe
 **General camera rules**
 - **Avoid backlight.** Never point the camera at a window, glass door or the sun. Faces turn into silhouettes, and motion and tamper alerts go off.
 - Keep lighting steady. Flickering lights, TVs, moving curtains, trees and car headlights are the main causes of false motion.
-- At night the Pi brightens frames and lowers the detection threshold (`detector.night`: `dark_brightness`, `enhance`, and `confidence` = 0.3 at night, falling back to `confidence_scale`). This only helps up to a point. Add an IR illuminator with a NoIR camera, or a soft white light. Note that face recognition and colour-based fire detection work poorly in IR or greyscale video.
+- At night the Pi brightens frames and lowers the detection threshold (`detector.night`: `dark_brightness`, `enhance`, and `confidence` = 0.3 at night, falling back to `confidence_scale`). This only helps up to a point. Add an IR illuminator with a NoIR camera, or a soft white light. Note that face recognition works poorly in IR or greyscale video.
 - Mount the camera solidly. Vibration or knocks set off `tamper` (`scene_change`).
 
 | Module | Placement |
@@ -40,7 +40,9 @@ The dashboard has a **single shared password** (`web.password`). There are no pe
 | `perimeter` | Looking along or across the fence or boundary, with the tripwire `line` drawn where people or animals cross. Animals need `detector.type: mobilenet_ssd`. |
 | `plates` | **Close, shallow angle (≤ 30° off-axis), daylight or good light**, at a gate or barrier where vehicles slow down. Plates should be roughly ≥ 100 px wide in the 2304×1296 frame. Avoid headlight glare at night. |
 | `fall` | A side or angled view of the room floor, not straight down (it uses box shape and pose). |
-| `fire_smoke` | Wide view of the risk area, with no flame-coloured décor, sunsets or flashing lights in frame. |
+| `farm_boundary`, `equipment_watch` | Fixed camera high on a pole/building looking over the field or yard, animals' **feet visible**, boundary drawn on the ground line. Cattle smaller than ~25 px in the 640 px detection frame (distant herds), night/thermal/IR scenes and heavy occlusion are missed. Equipment must be fully visible and not move on its own (no swaying/wind). |
+| `locked_state` | Fixed camera that sees all the articles to protect; no objects that legitimately move in view (fans, curtains, screens, pets). |
+| `vehicle_log` | Road or gate seen from the side or an angle; line across the lane where vehicles are not stopped/queued; vehicle bodies ≥ ~30 px. |
 
 ## 4. Installation & upgrade
 1. Use Raspberry Pi OS Bookworm (64-bit), connect the camera, and run `rpicam-hello -t 2000`.
@@ -105,6 +107,15 @@ Use this to check modules against real, continuous footage, or to try an IP came
    Check the 🧠 badge in the header. If it shows ⚠ *motion only*, the phone's detector failed on every backend and only motion events are produced; try ⚙️ Settings → Detector backend → WASM.
 5. Draw lines/zones to match the sample scene first (🧩 Modules / ✏️ Zones use your real camera's geometry). Otherwise counters and tripwires may never be crossed.
 6. Public cams are other people's footage: use them for testing only, never record or publish them. US cams are dark roughly 05:30–17:30 IST.
+
+## 5c. Packages, farm boundary, locked state and the Linux installer (v13)
+1. **Packages:** in the web app choose a 📦 package (Farm monitor, Home, Shop, Traffic) instead of switching on modules one by one; on the Pi set `preset: farm_monitor` etc. at the top of `config.yaml`. Keep to the package until you really need a module that is not in it (choose *All modules*).
+2. **Farm boundary, step by step:** (a) Mount the camera so the animals' feet are visible. (b) Pick *Farm monitor*, start the camera or open a recorded clip (📁). (c) Draw the boundary on the ground line (phone: tap corners, tap the first dot or *Done*). (d) Check both switches: *Alert on cattle entering* (alert) and *Log people entering* (log only). (e) Test with a clip of a cow walking in: exactly one alert should appear per entry, with a snapshot.
+3. **Equipment watch / Locked state:** start with the scene as it should be (everything in place, nobody moving things), arm, wait ~10 s for "Locked N object(s)", then test by moving one article: an alert must appear within one compare interval (10 s). After any deliberate change, re-arm.
+4. **Vehicle line:** draw the line across the lane; use *One way* when only one direction matters (A/B arrows tell you which). Test with a recorded clip and compare the count with your own count of the same clip.
+5. **Crowd correction:** when the number on screen is wrong, type the real number and press *Correct count*. Repeat for a small and a big crowd. The correction is per browser (web) or in `occupancy_corrections.json` (Pi); it is personal data-free (numbers only).
+6. **Linux install:** `./tools/install_linux.sh` on Ubuntu/Debian/Raspberry Pi OS creates a venv with OpenCV 4, installs the dashboard as a systemd service on port 8080 (`--camera-service` adds the camera service). Check with `systemctl status pi-motion-cam-web` and `journalctl -u pi-motion-cam-web -f`.
+7. **Known limits (tested v13):** COCO-SSD/MobileNet-SSD do not see distant (< ~25 px), night-vision, thermal/aerial or heavily occluded cattle; a deer or wild boar can be called a cow; on a phone running a clip in real time the detector only gets a few frames per second, so fast crossings can be missed or counted slightly differently between runs.
 
 ## 6. Enrollment SOP (attendance)
 **Photo quality**
@@ -191,8 +202,14 @@ The browser web app stores its settings, faces, events and attendance in that br
 | `fall` | `down_seconds`, `drop_fraction` | Defaults since v9: `down_seconds: 2.5`, `drop_fraction: 0.15`. People sitting on the floor, lying on sofas, bending → raise `down_seconds`; enable pose (`--pose`) |
 | `fight` **(experimental)** | `hold_seconds`, `energy_threshold`, `proximity` | Default `energy_threshold: 0.08` since v9 (more sensitive). Hugs, sports, dancing, kids playing → raise `energy_threshold`/`hold_seconds`; always verify on video |
 | `tamper` | `dark_threshold`, `flat_std`, `blur_threshold`, `blur_ratio`, `scene_change`, `structure_change`, `hold_seconds` | v9 defaults: `hold_seconds: 1.5`, `scene_change: 0.3`, plus layout (`structure_change: 0.35`) and relative blur (`blur_ratio: 0.25`) checks against a reference frame. Lights switched off, sudden IR switch, camera knocked → raise `hold_seconds`; mount firmly |
-| `fire_smoke` **(experimental)** | `min_fire_fraction`, `flicker_threshold`, `min_smoke_fraction` | Sunsets, orange clothes or lights, flashing displays, fog, steam, dust → raise thresholds; **not a smoke alarm**, keep real detectors |
-| `animal` / `after_hours` | `classes`, `active_hours` | Pets, staff working late → adjust `classes`, `active_hours` |
+| `animal` | `classes` | Pets, birds → adjust `classes` |
+| `motion_alert` (v13) | `multiplier` (default 1.0), `who`, `window_seconds` | Alerts only when a tracked object moved ≥ `multiplier` × its own size. Too many → raise `multiplier`; missed slow walkers → lower it or lengthen `window_seconds` |
+| `locked_state` | `auto_lock`, `strictness`, `interval_seconds` (10), `active_hours` | Alerts on lighting flicker or a pet → `strictness: low`; always re-lock after rearranging (restart / reload config). People present at lock time are tolerated; new people are alerts |
+| `equipment_watch` | `classes`, `strictness`, `interval_seconds` | Tractor detected as `truck`/`car`/`bus` (no tractor class). Parked vehicle relabelled between frames is handled by class groups; a vehicle that is partly out of frame can look "moved" → frame it fully |
+| `vehicle_log` | `line`, `direction` (`both`/`a`/`b`), `classes` | Double counts when vehicles stop on the line → move the line to free-flowing traffic; A/B arrows are drawn on the line |
+| `farm_boundary` | `cattle_entry`, `human_entry`, `cattle_classes`, `zones`, cooldown | Wild animals/deer detected as cow (alerts anyway: verify the snapshot); herders on horses count as livestock → remove `horse` if you ride on the farm; people alerts are a log, not a Telegram alert unless you enable it |
+| `work_activity` | `sensitivity`, `summary_seconds`, `zones` | Needs ≥ 5 s of a steady rhythm. Wind-blown branches next to people or a flickering light can look periodic → `sensitivity: low` |
+| `occupancy` (v13) | `max_people`, `hold_seconds`, corrections | Wrong count → type the real number under *Correct count* a few times (different crowd sizes); *Forget corrections* if the camera moved |
 | `plates` | `min_confidence` (40), `tries` (8), `votes` (2), `char_height` (32), `plate_detector`, `ocr_engine`, `indian_only`, `watchlist`, `out_after_minutes` | v9: Indian-format reads are accepted at any OCR confidence, and a plate is logged only after the same text is read `votes` times on that vehicle (or when its tries run out or it leaves). Misreads (0/O, 8/B) → better angle and light, `indian_only: true`, raise `min_confidence`. OUT times are estimates unless a `line` is set |
 
 General rules:
@@ -206,7 +223,7 @@ General rules:
 3. **Classify:**
    - **False alarm:** note the cause and tune it (§9) at the weekly review.
    - **Real, non-urgent** (unknown person, after-hours staff, watchlist plate seen): follow site policy; label or record it.
-   - **Real, urgent** (intrusion, fall, fight, fire/smoke): act at once. Call security or emergency services first; the camera is not a substitute.
+   - **Real, urgent** (intrusion, fall, fight): act at once. Call security or emergency services first; the camera is not a substitute.
 4. **Preserve evidence:** download the snapshot from `captures/` and export that day's `events` CSV (and `plates`/`attendance` if relevant). Copy them off the Pi before retention deletes them. Record who accessed them.
 5. **Log** the incident (date, time, module, action taken, outcome) in your site register.
 6. **Review:** if a module fails, either missing a real event or raising repeated false alarms, the Admin adjusts settings or placement and notes the change.

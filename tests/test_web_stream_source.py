@@ -60,7 +60,7 @@ with sync_playwright() as p:
     evs = pg.evaluate("JSON.parse(localStorage.sc_events||'[]').filter(e=>e.src.startsWith('stream:'))")
     ev = [e["module"] + ":" + e["type"] for e in evs]
     print("events:", len(ev), sorted(set(ev)), "| samples:", [e.get("msg") or e.get("text") for e in evs[:4]])
-    if st["detErr"]: ok &= not [e for e in evs if e["module"] in ("zone", "counter", "perimeter", "loiter", "occupancy", "animal", "attendance", "fall", "fight", "afterhours", "plates")]   # broken detector must never invent object events
+    if st["detErr"]: ok &= not [e for e in evs if e["module"] in ("zone", "counter", "perimeter", "loiter", "occupancy", "animal", "attendance", "fall", "fight", "plates")]   # broken detector must never invent object events
     print("page errors:", errs); ok &= not errs
     b.close()
 print("PASS" if ok else "FAIL"); sys.exit(0 if ok else 1)

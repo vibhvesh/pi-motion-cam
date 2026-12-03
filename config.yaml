@@ -57,11 +57,17 @@ summary:                     # daily summary JSON in summaries/ + Telegram text 
   enabled: true
   send_time: "21:00"
 
+# Package (preset): switch on a bundle of modules with sensible defaults. farm_monitor | home_security | shop | traffic
+# (your own values under modules: still win; the preset only enables its modules)
+# preset: farm_monitor
+
 # Every module accepts: enabled, telegram (true/false), cooldown_seconds, active_hours
 modules:
-  motion_alert:              # classic: motion (+ person) -> photo alert
+  motion_alert:              # motion snapshot, SIZE-RELATIVE: a tracked object must move >= multiplier x its own size
     enabled: true
-    require_person: true
+    multiplier: 1.0                   # 1.0 = one body size (box width sideways / height up-down); lower = more sensitive
+    who: all                          # all | person
+    window_seconds: 4
     cooldown_seconds: 30
 
   attendance:                # 1. face recognition attendance (./install.sh --face)
@@ -117,11 +123,12 @@ modules:
     max_seconds: 60
     zones: []
 
-  occupancy:                 # 8. crowd / occupancy limit
+  occupancy:                 # 8. crowd count (raw + corrected) and limit; corrections: POST /api/occupancy/correct
     enabled: false
     max_people: 5
     hold_seconds: 5
     zones: []
+    corrections_file: occupancy_corrections.json   # learned factor / offset from your 'Correct count' entries
 
   animal:                    # animal detection (mobilenet_ssd: bird, cat, cow, dog, horse, sheep)
     enabled: false
@@ -136,14 +143,6 @@ modules:
     structure_change: 0.35   # thumbnail correlation below -> camera moved/turned
     blur_ratio: 0.25         # sharpness below this x the reference -> blurred
     hold_seconds: 1.5
-    cooldown_seconds: 120
-
-  fire_smoke:                # 10. EXPERIMENTAL fire/smoke color+flicker heuristic (not a smoke alarm!)
-    enabled: false
-    min_fire_fraction: 0.005
-    flicker_threshold: 0.3
-    min_smoke_fraction: 0.15
-    hold_seconds: 4
     cooldown_seconds: 120
 
   plates:                    # 12. vehicles & number plates (needs detector.type: mobilenet_ssd + ./install.sh --ocr)
@@ -163,8 +162,42 @@ modules:
     dir: plates                       # plates/YYYY-MM-DD.csv
     cooldown_seconds: 5
 
-  after_hours:               # 11. any person/vehicle during the night window
+  locked_state:              # 10. lock every object in view; alert if one moves / goes missing / a new one appears
     enabled: false
-    active_hours: "20:00-06:00"
-    classes: [person, car, bus, motorbike, bicycle]
+    auto_lock: true                   # lock when the camera / video starts (config reload re-locks)
+    strictness: medium                # high (tiny shifts count) | medium | low
+    interval_seconds: 10              # compare with the locked baseline this often
+    active_hours: ""
     cooldown_seconds: 60
+
+  vehicle_log:               # 11. count vehicles crossing a line (needs detector.type: mobilenet_ssd)
+    enabled: false
+    line: [[0.0, 0.6], [1.0, 0.6]]    # A = crossing into the + side of the line (a -> b), B = the other way
+    direction: both                   # both | a | b  (one way = only A or only B)
+    classes: [car, bus, truck, motorbike]
+    cooldown_seconds: 60
+
+  farm_boundary:             # 12. FARM MONITOR: cattle entry ALERT + human entry LOG inside a boundary (foot-point of the box)
+    enabled: false
+    cattle_entry: true
+    human_entry: true
+    cattle_classes: [cow, sheep, horse]   # add dog to treat dogs as "animal" too (needs detector.type: mobilenet_ssd)
+    zones:
+      - name: Boundary 1
+        points: [[0.1, 0.4], [0.9, 0.4], [0.9, 0.95], [0.1, 0.95]]
+    active_hours: ""
+    cooldown_seconds: 30
+
+  equipment_watch:           # 13. FARM MONITOR: lock tractors / vehicles / equipment; alert if moved or missing
+    enabled: false
+    classes: [truck, car, bus, motorbike, bicycle]
+    strictness: medium
+    interval_seconds: 10
+    cooldown_seconds: 60
+
+  work_activity:             # 14. FARM MONITOR: work in progress = people + repetitive motion; reports repeated actions per minute
+    enabled: false
+    sensitivity: medium               # high | medium | low
+    summary_seconds: 60               # progress report interval
+    zones: []                         # optional: only watch people inside these zones
+    cooldown_seconds: 0

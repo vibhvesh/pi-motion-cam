@@ -1,8 +1,11 @@
-"""Modules 3, 6, 7, 8, 10: restricted-zone intrusion, perimeter tripwire (farm), loitering, occupancy limit, after-hours."""
+"""Modules 3, 6, 7, 8, 9: restricted-zone intrusion, perimeter tripwire (farm), loitering, crowd occupancy (learned count correction), animals."""
+from pathlib import Path
+
 import cv2
 import numpy as np
 
-from .base import Module, Event, point_in_poly, side_of_line, denorm, put_label, PERSON, ANIMALS, VEHICLES
+from . import occlearn
+from .base import Module, Event, point_in_poly, side_of_line, denorm, put_label, PERSON, ANIMALS
 
 
 def _zones(cfg):
@@ -124,19 +127,36 @@ class LoiteringModule(Module):
 
 
 class OccupancyModule(Module):
-    """Crowd / occupancy limit: alert when people in frame (or zone) exceed max_people for hold_seconds."""
+    """Crowd / occupancy: live people count (raw + corrected). The user's corrections (POST /api/occupancy/correct, or the web app) are
+    stored in occupancy_corrections.json; a factor or offset is learned from them and applied to all future counts."""
     name = "occupancy"
 
     def __init__(self, cfg, ctx):
         super().__init__(cfg, ctx)
         self.zones, self.max_p, self.hold = _zones(cfg), cfg.get("max_people", 5), cfg.get("hold_seconds", 5)
-        self.over_since, self.alerted, self.peak, self.current = None, False, 0, 0
+        p = Path(cfg.get("corrections_file", "occupancy_corrections.json"))
+        self.file = p if p.is_absolute() else Path(ctx.base) / p
+        self.model, self._mtime, self._checked = occlearn.fit(occlearn.load(self.file)), 0, 0.0
+        self.over_since, self.alerted, self.peak, self.raw, self.current = None, False, 0, 0, 0
+
+    def _reload(self, ts):
+        if ts - self._checked < 5:
+            return
+        self._checked = ts
+        try:
+            m = self.file.stat().st_mtime
+        except OSError:
+            return
+        if m != self._mtime:
+            self._mtime, self.model = m, occlearn.fit(occlearn.load(self.file))
 
     def process(self, f):
+        self._reload(f.ts)
         w, h = f.size
-        n = sum(1 for t in f.tracks.values() if t.cls == PERSON and
-                (not self.zones or any(point_in_poly(t.foot, denorm(z["points"], w, h)) for z in self.zones)))
-        self.current, self.peak = n, max(self.peak, n)
+        self.raw = sum(1 for t in f.tracks.values() if t.cls == PERSON and
+                       (not self.zones or any(point_in_poly(t.foot, denorm(z["points"], w, h)) for z in self.zones)))
+        n = self.current = occlearn.apply(self.raw, self.model)
+        self.peak = max(self.peak, n)
         if n <= self.max_p:
             self.over_since, self.alerted = None, False
             return []
@@ -144,15 +164,15 @@ class OccupancyModule(Module):
         if not self.alerted and f.ts - self.over_since >= self.hold:
             self.alerted = True
             self.count("over_limit")
-            return [Event(self.name, "over_limit", f"Occupancy {n} exceeds limit {self.max_p}", "warning")]
+            return [Event(self.name, "over_limit", f"Occupancy {n} (raw {self.raw}) exceeds limit {self.max_p}", "warning")]
         return []
 
     def draw(self, img):
         _draw_zones(img, self.zones, (255, 255, 0))
-        put_label(img, f"Occupancy {self.current}/{self.max_p}", (20, 95), (255, 255, 0))
+        put_label(img, f"Occupancy {self.current} (raw {self.raw}) / {self.max_p}", (20, 95), (255, 255, 0))
 
     def summary(self):
-        return {**self.counts, "peak": self.peak}
+        return {**self.counts, "peak": self.peak, "raw": self.raw, "corrected": self.current, "correction": occlearn.describe(self.model)}
 
     def reset_day(self):
         super().reset_day()
@@ -176,25 +196,4 @@ class AnimalModule(Module):
                 t.flags["animal_seen"] = True
                 self.count(t.cls)
                 ev.append(Event(self.name, "animal", f"Animal detected: {t.cls} #{t.id}", "warning", t.id))
-        return ev
-
-
-class AfterHoursModule(Module):
-    """Night / after-hours activity: any person or vehicle while inside active_hours (e.g. '20:00-06:00')."""
-    name = "after_hours"
-
-    def __init__(self, cfg, ctx):
-        super().__init__(cfg, ctx)
-        self.schedule = cfg.get("active_hours", "20:00-06:00")
-        self.classes = set(cfg.get("classes", [PERSON] + sorted(VEHICLES)))
-
-    def process(self, f):
-        if not self.active():
-            return []
-        ev = []
-        for t in f.tracks.values():
-            if t.cls in self.classes and not t.flags.get("ah_seen"):
-                t.flags["ah_seen"] = True
-                self.count(t.cls)
-                ev.append(Event(self.name, "activity", f"After-hours activity: {t.cls} #{t.id}", "alert", t.id))
         return ev
