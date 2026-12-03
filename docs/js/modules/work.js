@@ -2,7 +2,7 @@
  * Repeated actions (digging, hammering, sweeping, lifting, milking…) are found as a periodic signal — either the motion energy
  * around the people, or a person's box going up/down/sideways — and the cycle rate is estimated (js/workcycle.js). */
 (() => {
-  const L = SWork, HZ = 10, SPAN = 12000;
+  const L = SWork, HZ = 10, SPAN = 12000, MINAMP = 0.08;
   const m = SC.register({
     id: 'work', name: 'Work activity', icon: '🛠️', schedule: true,
     desc: 'Detects that work is being done: at least one person plus repetitive motion. Counts repeated actions and their rate and reports e.g. "work in progress: ~24 repeated actions/min, 2 people". Optionally draw a zone to watch only that area.',
@@ -18,7 +18,7 @@
     inZone(t) { return !this.cfg.zones.length || this.cfg.zones.some(z => SC.geo.inPoly(SC.geo.foot(t), z.points)); },
     peopleNow(now) { return [...SC.S.tracks.values()].filter(t => t.cls === 'person' && now - t.last < 900 && this.inZone(t)); },
     onEnable() { this.reset(); },
-    reset() { this.eBuf = []; this.since = null; this.working = false; this.recent = []; this.rate = 0; this.people = 0; this.total = 0; this.workMs = 0; this.strength = 0; },
+    reset() { this.eBuf = []; this.since = null; this.working = false; this.recent = []; this.recentS = []; this.rate = 0; this.people = 0; this.total = 0; this.workMs = 0; this.strength = 0; },
     onFast(S, now) {                       // motion energy inside the (expanded) region of the people, ~10 Hz
       if (!this.active() || now - (this.eBuf.at(-1)?.[0] ?? 0) < 1000 / HZ) return;
       const ppl = this.peopleNow(now); if (!ppl.length || !S.mask) { return; }
@@ -34,12 +34,12 @@
       for (const t of ppl) {
         const h = t.hist.filter(p => now - p[0] < SPAN); if (h.length < 10 || h.at(-1)[0] - h[0][0] < 5000) continue;
         for (const [name, f] of [['up/down', p => p[2] / p[4]], ['height', p => p[4] / p[4]], ['sideways', p => p[1] / p[4]], ['width', p => p[3] / p[4]]]) {
-          const ref = h.at(-1)[4]; const r = L.periodicity(L.resample(h.map(p => [p[0], name === 'height' ? p[4] / ref : name === 'width' ? p[3] / ref : f(p)]), 1 / HZ), 1 / HZ, opt); if (r) cands.push({ ...r, src: name });
+          const ref = h.at(-1)[4]; const r = L.periodicity(L.resample(h.map(p => [p[0], name === 'height' ? p[4] / ref : name === 'width' ? p[3] / ref : f(p)]), 1 / HZ), 1 / HZ, opt); if (r && r.amp >= MINAMP) cands.push({ ...r, src: name });   // detector jitter on a standing person is a few % of the box; real work swings it by >= 8 %
         }
       }
       cands.sort((a, b) => b.strength - a.strength); this.cands = cands; let top = cands[0] || null;
-      if (top) for (const k of [3, 2]) {   // a signal also repeats at 2x/3x its real period: if a clearly-present candidate has period/k, that is the fundamental
-        const f = cands.find(c => Math.abs(c.period * k - top.period) <= 0.12 * top.period && c.strength >= 0.5 * top.strength);
+      if (top) for (const k of [3, 2]) {   // a signal also repeats at 2x/3x its real period: if a clearly-present box-motion candidate has period/k, that is the fundamental (not the region energy: |velocity| naturally repeats twice per cycle)
+        const f = cands.find(c => c.src !== 'region' && Math.abs(c.period * k - top.period) <= 0.12 * top.period && c.strength >= Math.max(0.6, 0.5 * top.strength));
         if (f) { top = f; break; }
       }
       return top;
@@ -54,8 +54,8 @@
       this.since ||= now;
       if (now - this.since < 4000) return;
       let best = this.analyse(now, ppl);
-      if (best) { (this.recent ||= []).push(best.rate); if (this.recent.length > 4) this.recent.shift(); } else this.recent = [];
-      if (best && !this.working && !(this.recent.length >= 4 && Math.max(...this.recent) <= 1.3 * Math.min(...this.recent))) best = null;   // noise has a different "rate" every second; real work keeps its rhythm
+      if (best) { (this.recent ||= []).push(best.rate); (this.recentS ||= []).push(best.strength); if (this.recent.length > 4) { this.recent.shift(); this.recentS.shift(); } } else { this.recent = []; this.recentS = []; }
+      if (best && !this.working && !(this.recent.length >= 4 && Math.max(...this.recent) <= 1.3 * Math.min(...this.recent) && this.recentS.reduce((a, b) => a + b, 0) / this.recentS.length >= 0.6)) best = null;   // noise has a different "rate" every second; real work keeps its rhythm
       if (best) { this.rate = best.rate; this.strength = best.strength; this.lastGood = now; this.src = best.src; this.total += best.rate / 60 * dt / 1000; }
       if (best && !this.working) { this.working = true; this.started = now; this.lastSum = now; this.workMs = 0; SC.draw(); this.emit('work_started', this.msg('Work in progress'), { severity: 'info' }); }
       else if (this.working && best && now - this.lastSum >= this.cfg.summarySec * 1000) { this.lastSum = now; SC.draw(); this.emit('work_summary', this.msg('Work in progress') + ` · ~${Math.round(this.total)} repeated actions so far`, { severity: 'info' }); }

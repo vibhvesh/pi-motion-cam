@@ -26,9 +26,10 @@ const SWork = (() => {
     for (let l = 1; l <= hi + 1; l++) { let s = 0, e1 = 0, e2 = 0; for (let i = 0; i + l < N; i++) { s += x[i] * x[i + l]; e1 += x[i] ** 2; e2 += x[i + l] ** 2; } ac[l] = s / Math.sqrt(e1 * e2 + 1e-12); }
     const peaks = []; for (let l = lo; l <= hi; l++) if (ac[l] >= minStrength && ac[l] > ac[l - 1] && ac[l] >= ac[l + 1]) peaks.push(l);
     if (!peaks.length) return null;
+    const sx_ = [...x].sort((p, q) => p - q), amp = sx_[Math.floor(0.95 * (N - 1))] - sx_[Math.floor(0.05 * (N - 1))];   // peak-to-peak size of the swing (same unit as the series)
     const top = Math.max(...peaks.map(l => ac[l])), l = peaks.find(p => ac[p] >= 0.6 * top);   // first strong peak = fundamental period (not a multiple)
     const d = ac[l - 1] - 2 * ac[l] + ac[l + 1], shift = d ? 0.5 * (ac[l - 1] - ac[l + 1]) / d : 0, period = (l + Math.max(-1, Math.min(1, shift))) * dt;
-    return { period: +period.toFixed(2), rate: +(60 / period).toFixed(1), strength: +ac[l].toFixed(2) };
+    return { period: +period.toFixed(2), rate: +(60 / period).toFixed(1), strength: +ac[l].toFixed(2), amp: +amp.toFixed(3) };
   }
   const api = { resample, periodicity };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

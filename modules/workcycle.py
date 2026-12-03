@@ -34,4 +34,4 @@ def periodicity(series, dt=0.1, min_period=0.5, max_period=6.0, min_strength=0.3
     d = ac[l - 1] - 2 * ac[l] + ac[l + 1]
     shift = 0.5 * (ac[l - 1] - ac[l + 1]) / d if d else 0.0
     period = (l + max(-1.0, min(1.0, shift))) * dt
-    return {"period": round(period, 2), "rate": round(60.0 / period, 1), "strength": round(float(ac[l]), 2)}
+    return {"period": round(period, 2), "rate": round(60.0 / period, 1), "strength": round(float(ac[l]), 2), "amp": round(float(np.percentile(x, 95) - np.percentile(x, 5)), 3)}

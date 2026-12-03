@@ -9,6 +9,7 @@ from .base import Module, Event, PERSON, point_in_poly, denorm
 from .workcycle import periodicity, resample
 
 HZ, SPAN = 10, 12.0
+MIN_AMP = 0.08
 THR = {"high": 0.28, "medium": 0.4, "low": 0.55}
 
 
@@ -22,7 +23,7 @@ class WorkActivityModule(Module):
         self.summary_s = float(cfg.get("summary_seconds", 60))
         self.energy = deque()                                  # (ts, fraction of changed pixels around the people)
         self.working, self.rate, self.people, self.total, self.work_s = False, 0.0, 0, 0.0, 0.0
-        self.recent = []
+        self.recent, self.recent_s = [], []
         self.since = self.last_good = self.last_a = self.last_sum = None
 
     def _people(self, f):
@@ -52,7 +53,7 @@ class WorkActivityModule(Module):
         if len(self.energy) > 15 and self.energy[-1][0] - self.energy[0][0] > 5:
             r = periodicity(resample(list(self.energy), 1 / HZ), 1 / HZ, min_strength=self.thr)
             if r:
-                cands.append(r)
+                cands.append({**r, "src": "region"})
         for t in ppl:
             h = [p for p in t.history if f.ts - p[0] < SPAN]
             if len(h) < 10 or h[-1][0] - h[0][0] < 5:
@@ -60,13 +61,13 @@ class WorkActivityModule(Module):
             ref = h[-1][4] or 1.0
             for fn in (lambda p: p[2] / p[4], lambda p: p[4] / ref, lambda p: p[1] / p[4], lambda p: p[3] / ref):
                 r = periodicity(resample([(p[0], fn(p)) for p in h], 1 / HZ), 1 / HZ, min_strength=self.thr)
-                if r:
+                if r and r["amp"] >= MIN_AMP:   # detector jitter on a standing person is a few % of the box; real work swings it by >= 8 %
                     cands.append(r)
         if not cands:
             return None
         top = max(cands, key=lambda c: c["strength"])
         for k in (3, 2):   # a signal also repeats at 2x/3x its real period: a clearly-present candidate with period/k is the fundamental
-            f2 = next((c for c in sorted(cands, key=lambda c: -c["strength"]) if abs(c["period"] * k - top["period"]) <= 0.12 * top["period"] and c["strength"] >= 0.5 * top["strength"]), None)
+            f2 = next((c for c in sorted(cands, key=lambda c: -c["strength"]) if c.get("src") != "region" and abs(c["period"] * k - top["period"]) <= 0.12 * top["period"] and c["strength"] >= max(0.6, 0.5 * top["strength"])), None)
             if f2:
                 return f2
         return top
@@ -96,9 +97,10 @@ class WorkActivityModule(Module):
         best = self._analyse(f, ppl)
         if best:
             self.recent = (self.recent + [best["rate"]])[-4:]
+            self.recent_s = (self.recent_s + [best["strength"]])[-4:]
         else:
-            self.recent = []
-        if best and not self.working and not (len(self.recent) >= 4 and max(self.recent) <= 1.3 * min(self.recent)):
+            self.recent, self.recent_s = [], []
+        if best and not self.working and not (len(self.recent) >= 4 and max(self.recent) <= 1.3 * min(self.recent) and sum(self.recent_s) / len(self.recent_s) >= 0.6):
             best = None   # noise has a different "rate" every second; real work keeps its rhythm
         if best:
             self.rate, self.last_good = best["rate"], f.ts
