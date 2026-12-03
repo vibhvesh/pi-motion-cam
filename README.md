@@ -83,6 +83,9 @@ Needs a person and repeated motion (a periodic signal in the person's box height
 ### Every module analyses a video file (v13)
 **📁 Test with file** (on Android Chrome too: any video/image from the gallery or Files) and **📡 Stream URL** feed the **same** per-frame pipeline as the camera, so every enabled module runs on a file exactly as it does live. Events are tagged `source=file:<name>`. Modules that need a drawing (farm boundary, counter line, zones, vehicle line) pause the video on the first frame until you draw. On the Pi, `python main.py --source clip.mp4` does the same.
 
+### v13 test results
+`python tests/test_web_v13.py` (real Chrome + COCO-SSD, phone 412×915 and desktop) runs 37 cases: synthetic clips with known truth (`tests/make_synth_clips.py`: cow crossing once/twice, locked object moved/missing/added, a person bobbing vs standing) and real Creative-Commons clips (herding, black cattle herd, a road, traffic). All 37 passed; per-case counts are in `tests/data/v13_web_results.md`. Cattle alerts fired on the herding clips (6 and 5 boundary entries) and the black cattle herd; **not** on a night road clip, a thermal aerial clip or distant animals (the detector does not see them); a night deer clip fired once (deer read as cow).
+
 ### Linux install (Ubuntu / Debian / Raspberry Pi OS)
 ```bash
 git clone https://github.com/vibhvesh/pi-motion-cam && cd pi-motion-cam
