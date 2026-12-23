@@ -50,7 +50,7 @@
       if (ok) {
         if (Date.now() - (recent.get(w.plate) || 0) < 60000) { stats.vehicles--; stats.read--; return; } recent.set(w.plate, Date.now());   // same car, new track number
         const hit = this.cfg.watch.toUpperCase().split(/[\s,;]+/).map(p => p.replace(/[^A-Z0-9]/g, '')).includes(w.plate);
-        this.emit('plate_read', `${hit ? 'WATCHLIST: ' : ''}${name} ${w.plate}${w.sure ? '' : ' (read once, please check)'}`, { sev: hit ? 'alert' : 'info', photo: photo(r, w.plate, true), crop: r.crop, data: { plate: w.plate, conf: Math.round(w.conf * 100), vehicle: r.cls, indian: w.indian } });
+        this.emit('plate_read', `${hit ? 'WATCHLIST: ' : ''}${name} ${w.plate}${w.sure ? '' : ' (please check)'}`, { sev: hit ? 'alert' : 'info', photo: photo(r, w.plate, true), crop: r.crop, data: { plate: w.plate, conf: Math.round(w.conf * 100), vehicle: r.cls, indian: w.indian } });
       } else { const text = r.seen ? 'UNREADABLE PLATE' : 'PLATE NOT DETECTED'; this.emit(r.done, `${name}: ${text.toLowerCase()}. Photo saved.`, { sev: 'warning', photo: photo(r, text, false), crop: r.crop || null, data: { plate: null, vehicle: r.cls } }); }
     },
     draw(c) {

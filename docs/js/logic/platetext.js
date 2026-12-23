@@ -25,7 +25,8 @@ const SPlate = (() => {
         const n = normalize(raw); if (!n || conf < minConf * (n.indian ? 0.8 : 1) || indianOnly && !n.indian) return null;
         const r = reads.get(n.plate) || { ...n, n: 0, conf: 0 }; r.n++; r.conf = Math.max(r.conf, conf); reads.set(n.plate, r); return r;
       },
-      winner() { const w = [...reads.values()].sort((a, b) => b.n * b.conf + (b.indian ? 1 : 0) - a.n * a.conf - (a.indian ? 1 : 0))[0]; return w ? { ...w, sure: w.n >= votes || w.indian && w.conf >= 0.93 } : null; },
+      // a text that is not a full Indian plate is often one with letters cut off: it needs two more equal reads
+      winner() { const w = [...reads.values()].sort((a, b) => b.n * b.conf + (b.indian ? 2 : 0) - a.n * a.conf - (a.indian ? 2 : 0))[0]; return w ? { ...w, sure: w.n >= votes + (w.indian ? 0 : 2) || w.indian && w.conf >= 0.93 } : null; },
     };
   }
   const api = { normalize, vote, STATES };
