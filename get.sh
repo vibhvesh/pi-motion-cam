@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-line installer: curl -sSL https://raw.githubusercontent.com/vibhvesh/pi-motion-cam/main/get.sh | bash
-# Pass options: curl -sSL .../get.sh | bash -s -- --face
+# Pass options: curl -sSL .../get.sh | bash -s -- --port 9000
 set -e
 DIR="$HOME/pi-motion-cam"
 command -v git >/dev/null || { sudo apt update && sudo apt install -y git; }

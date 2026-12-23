@@ -49,6 +49,8 @@ def register(app, auth, test_root, tests, running, cleanup, base, config):
                                                  "stream_kind": kind, "duration": duration, "started": time.time()}))
         cmd = [os.environ.get("PMC_PYTHON", sys.executable), str(base / "main.py"), "--source", url,
                "--out", str(d / "out"), "--duration", str(duration)]
+        if j.get("feature") in ("farm", "theft", "work", "plates"):
+            cmd += ["--feature", j["feature"]]
         if str(j.get("telegram", "")).lower() in ("1", "true", "on"):
             cmd.append("--telegram")
         if shutil.which("nice"):

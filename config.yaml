@@ -1,205 +1,77 @@
-# Pi Motion Cam — modular smart camera. Enable the modules you want under `modules:`.
-# Geometry (lines/zones) uses normalized coordinates: [x, y] with 0..1 = fraction of frame width/height.
-# Tip: draw zones/lines in the web app (https://vibhvesh.github.io/pi-motion-cam/) and use "Export Pi config".
-# active_hours: "" = always, or "HH:MM-HH:MM" (can wrap midnight, comma-separate several ranges).
+# Pi Motion Cam v15: 4 features. Switch on what you need under `modules:` (or in the dashboard, http://<pi-ip>:8080).
+# Points of zones and boxes are fractions of the picture: 0 to 1, from the left and from the top.
+# Easy way to draw: the dashboard's Zones tab, or the web app (Settings > Save my zones and settings for the Pi).
 
 camera:
-  lores_size: [320, 240]     # low-res stream for motion + tamper (every frame)
-  main_size: [2304, 1296]    # full-res frame for detection + snapshots
+  source: picamera           # picamera | 0 or /dev/video0 (USB camera) | rtsp://user:pass@192.168.1.20/stream (network camera)
+  main_size: [1920, 1080]    # picture for detection and photos
+  lores_size: [320, 240]     # small grey picture for movement
   framerate: 10
-
-motion:
-  pixel_threshold: 25
-  min_area: 800              # changed lores pixels that count as motion
-  blur: 21
   warmup_seconds: 2
 
-detector:
-  type: hog                  # hog (person only, no download) | mobilenet_ssd (person, animals, vehicles: ./install.sh --dnn)
-  model_dir: models
-  confidence: 0.4            # mobilenet_ssd score / HOG weight threshold
-  interval_seconds: 0.3      # detection rate while something is moving/tracked
-  idle_interval_seconds: 2.0 # detection rate when idle (keeps loitering/occupancy/zones alive)
-  track_lost_seconds: 3.5
-  detect_width: 640          # HOG only
-  win_stride: [8, 8]
-  scale: 1.05
+detector:                    # models are in docs/models (part of the repo, nothing to download)
+  model: auto                # auto | accurate (YOLOX-Tiny) | fast (YOLOX-Nano)
+  threads: 0                 # 0 = up to 4 processor cores
+  confidence: 0.4
+  interval_seconds: 0.3      # look this often
   night:
-    dark_brightness: 50      # lores mean brightness below this = night
-    enhance: true            # CLAHE contrast boost before detection at night
-    confidence: 0.3          # detector confidence used at night (overrides confidence_scale)
-    confidence_scale: 0.75   # fallback: night threshold = confidence * this
-
-pose:                        # optional MoveNet (./install.sh --pose); improves fall + fight
-  enabled: false
-  model: models/movenet_lightning.tflite
-  max_people: 3
-  threads: 2
+    dark_brightness: 50      # darker than this = night
+    enhance: true            # more contrast before detection at night
+    confidence: 0.3
 
 events:
-  events_dir: events         # events/YYYY-MM-DD.csv — unified log of every module
-  snapshot_dir: captures
+  events_dir: events         # events/YYYY-MM-DD.csv, all features
+  snapshot_dir: captures     # marked photo and close-up of every event
   jpeg_quality: 90
-  default_cooldown_seconds: 30
-  telegram:
+  default_cooldown_seconds: 30   # same Telegram message at most this often
+  telegram:                  # warnings and alerts only
     enabled: true
     bot_token: ""            # or env TELEGRAM_BOT_TOKEN
     chat_id: ""              # or env TELEGRAM_CHAT_ID
 
-web:                         # local dashboard (webui/, service pi-motion-cam-web): http://<pi-ip>:8080
+web:                         # dashboard (service pi-motion-cam-web)
   port: 8080
-  password: ""               # set one if anyone else is on your Wi-Fi (or env PMC_WEB_PASSWORD)
-  live_dir: /dev/shm/pi-motion-cam   # main.py writes live.jpg + status.json here for the dashboard
+  password: ""               # set one if other people use your Wi-Fi (or env PMC_WEB_PASSWORD)
+  live_dir: /dev/shm/pi-motion-cam
   live_fps: 5
   live_width: 960
 
-summary:                     # daily summary JSON in summaries/ + Telegram text at send_time
+summary:                     # one text a day by Telegram
   enabled: true
   send_time: "21:00"
 
-# Package (preset): switch on a bundle of modules with sensible defaults. farm_monitor | home_security | shop | traffic
-# (your own values under modules: still win; the preset only enables its modules)
-# preset: farm_monitor
-
-# Every module accepts: enabled, telegram (true/false), cooldown_seconds, active_hours
+# Every feature also accepts: telegram (true/false), active_hours ("" = always, or "22:00-06:00")
 modules:
-  motion_alert:              # motion snapshot, SIZE-RELATIVE: a tracked object must move >= multiplier x its own size
+  farm:                      # 1. cattle, other animals and people entering a zone
     enabled: true
-    multiplier: 1.0                   # 1.0 = one body size (box width sideways / height up-down); lower = more sensitive
-    who: all                          # all | person
-    window_seconds: 4
-    cooldown_seconds: 30
-
-  attendance:                # 1. face recognition attendance (./install.sh --face)
-    enabled: false
-    known_faces_dir: known_faces      # alice.jpg, alice_2.jpg, bob_1.jpg ...
-    unknown_faces_dir: unknown_faces  # new unknown face crops land here for labeling
-    tolerance: 0.6
-    dir: attendance                   # attendance/YYYY-MM-DD.csv
-    relog_gap_minutes: 30
-    min_interval_seconds: 1.0
-    cooldown_seconds: 10
-
-  counter:                   # 2. people in/out counter (multi-person tracking)
-    enabled: false
-    line: [[0.5, 0.0], [0.5, 1.0]]    # vertical line in the middle
-    in_side: negative                 # for the default line, negative = moving left->right is IN; flip if reversed
-    classes: [person]
-    telegram: false
-
-  zone_intrusion:            # 3. restricted area
-    enabled: false
-    zones:
-      - name: restricted
-        points: [[0.6, 0.5], [0.95, 0.5], [0.95, 0.95], [0.6, 0.95]]
-    classes: [person]
+    alert_cattle: true       # false = only log it
+    alert_animal: true
+    alert_human: true
+    zones: []                # empty = the whole picture. Example: - {name: Field, points: [[0.1, 0.4], [0.9, 0.4], [0.9, 0.95], [0.1, 0.95]]}
     active_hours: ""
-    cooldown_seconds: 20
 
-  fall:                      # 4. fall detection (pose if enabled, else box aspect ratio + centroid drop)
+  theft:                     # 2. lock every item, alert when one moves, disappears or a new one appears
     enabled: false
-    down_seconds: 2.5
-    drop_fraction: 0.15
-    cooldown_seconds: 30
+    auto_lock: true          # lock when the camera starts (or press "Lock items now" in the dashboard)
+    interval_seconds: 10     # compare this often
+    sensitivity: medium      # high | medium | low
+    small_items: true        # also lock small and unknown things as Unknown 1, Unknown 2 ...
+    boxes: []                # items drawn by hand: - {name: Cash box, box: [0.4, 0.5, 0.1, 0.1]}  (left, top, width, height)
+    active_hours: ""
 
-  fight:                     # 5. EXPERIMENTAL fight/violence heuristic
+  work:                      # 3. people in a zone: repeated work, sitting, sleeping, idle time
     enabled: false
-    hold_seconds: 3
-    energy_threshold: 0.08   # pose: body-heights/second; no pose: motion fraction in the pair's box
-    proximity: 1.0
-    cooldown_seconds: 60
-
-  perimeter:                 # 6. farm / perimeter intruder (animals need detector.type: mobilenet_ssd)
-    enabled: false
-    classes: [person, cow, dog, horse, sheep, cat, bird]
-    line: [[0.0, 0.7], [1.0, 0.7]]    # tripwire (set to null to use zones only)
-    direction: both                   # both | positive | negative
+    idle_seconds: 20         # not moving for this long = idle
+    sleep_seconds: 10        # lying still for this long = sleeping
+    sensitivity: medium      # repeated work: high (small movements) | medium | low
+    alert_idle: true
+    alert_sleep: true
     zones: []
     active_hours: ""
-    cooldown_seconds: 30
 
-  loitering:                 # 7. person stays in a zone (or anywhere if no zones) too long
+  plates:                    # 4. read number plates; a marked photo of every vehicle, also when the plate is not found
     enabled: false
-    max_seconds: 60
-    zones: []
-
-  occupancy:                 # 8. crowd count (raw + corrected) and limit; corrections: POST /api/occupancy/correct
-    enabled: false
-    max_people: 5
-    hold_seconds: 5
-    zones: []
-    corrections_file: occupancy_corrections.json   # learned factor / offset from your 'Correct count' entries
-
-  animal:                    # animal detection (mobilenet_ssd: bird, cat, cow, dog, horse, sheep)
-    enabled: false
-    classes: [bird, cat, cow, dog, horse, sheep]
-
-  tamper:                    # 9. camera covered / blurred / moved
-    enabled: false
-    dark_threshold: 15
-    flat_std: 8
-    blur_threshold: 15
-    scene_change: 0.3
-    structure_change: 0.35   # thumbnail correlation below -> camera moved/turned
-    blur_ratio: 0.25         # sharpness below this x the reference -> blurred
-    hold_seconds: 1.5
-    cooldown_seconds: 120
-
-  plates:                    # 12. vehicles & number plates (needs detector.type: mobilenet_ssd + ./install.sh --ocr)
-    enabled: false
-    classes: [car, bus, truck, motorbike]
-    line: null                        # optional direction line [[x,y],[x,y]]; else IN = first read, OUT = not seen
-    tries: 8                          # OCR attempts per vehicle (retries on later frames)
-    min_confidence: 40                # Indian-format reads are accepted at any confidence
-    votes: 2                          # same text read N times on one vehicle -> logged (majority vote)
-    char_height: 32                   # upscale plate crops so characters are ~32 px tall for OCR
-    plate_detector: classic           # classic (edges+color) | onnx (YOLOv9-t plate model, ./install.sh --alpr)
-    ocr_engine: tesseract             # tesseract | fast_plate_ocr (ONNX, ./install.sh --alpr)
-    min_plate_width: 60               # onnx detector: ignore plates narrower than this (px, main frame)
-    indian_only: false                # only accept plates matching the Indian format (MH12AB1234 / 22BH1234AA)
-    out_after_minutes: 2
-    watchlist: []                     # e.g. [MH12AB1234] -> alert severity
-    dir: plates                       # plates/YYYY-MM-DD.csv
-    cooldown_seconds: 5
-
-  locked_state:              # 10. lock every object in view; alert if one moves / goes missing / a new one appears
-    enabled: false
-    auto_lock: true                   # lock when the camera / video starts (config reload re-locks)
-    strictness: medium                # high (tiny shifts count) | medium | low
-    interval_seconds: 10              # compare with the locked baseline this often
+    min_vehicle_percent: 10  # ignore vehicles narrower than this part of the picture
+    indian_only: false       # accept only Indian plates (GJ06AB1234, 22BH1234AA)
+    watchlist: []            # alert for these plates
     active_hours: ""
-    cooldown_seconds: 60
-    anon: true                        # also lock small / unnamed regions as Obj 1, Obj 2, …
-    anon_threshold: 0.65              # NCC match threshold (higher = more sensitive to a change)
-
-  vehicle_log:               # 11. count vehicles crossing a line (needs detector.type: mobilenet_ssd)
-    enabled: false
-    line: [[0.0, 0.6], [1.0, 0.6]]    # A = crossing into the + side of the line (a -> b), B = the other way
-    direction: both                   # both | a | b  (one way = only A or only B)
-    classes: [car, bus, truck, motorbike]
-    cooldown_seconds: 60
-
-  farm_boundary:             # 12. FARM MONITOR: cattle entry ALERT + human entry LOG inside a boundary (foot-point of the box)
-    enabled: false
-    cattle_entry: true
-    human_entry: true
-    cattle_classes: [cow, sheep, horse]   # add dog to treat dogs as "animal" too (needs detector.type: mobilenet_ssd)
-    zones:
-      - name: Boundary 1
-        points: [[0.1, 0.4], [0.9, 0.4], [0.9, 0.95], [0.1, 0.95]]
-    active_hours: ""
-    cooldown_seconds: 30
-
-  equipment_watch:           # 13. FARM MONITOR: lock tractors / vehicles / equipment; alert if moved or missing
-    enabled: false
-    classes: [truck, car, bus, motorbike, bicycle]
-    strictness: medium
-    interval_seconds: 10
-    cooldown_seconds: 60
-
-  work_activity:             # 14. FARM MONITOR: work in progress = people + repetitive motion; reports repeated actions per minute
-    enabled: false
-    sensitivity: medium               # high | medium | low
-    summary_seconds: 60               # progress report interval
-    zones: []                         # optional: only watch people inside these zones
-    cooldown_seconds: 0

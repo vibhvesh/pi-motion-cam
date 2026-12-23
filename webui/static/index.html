@@ -1,93 +1,58 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pi Motion Cam – Dashboard</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/app.css?v=2">
+<title>Pi Motion Cam dashboard</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/app.css?v=15">
 </head><body>
-<header><h1>📷 Pi Motion Cam <small>dashboard</small></h1><span id="svc" class="pill">…</span><a href="/logout" class="small">Log out</a></header>
-<nav id="tabs">
-  <button data-t="live" class="on">🎥 Live</button><button data-t="modules">🧩 Modules</button><button data-t="draw">✏️ Zones</button>
-  <button data-t="att">🧑‍💼 Attendance <b id="unkBadge" class="cnt" hidden></b></button><button data-t="events">📜 Events</button>
-  <button data-t="plates">🚗 Plates</button><button data-t="test">🧪 Test file / stream</button><button data-t="settings">⚙️ Settings</button><button data-t="system">🖥️ System</button>
-</nav>
+<header><h1>📷 Pi Motion Cam <small>v15 dashboard</small></h1><span id="svc" class="pill">…</span><a href="/logout" class="small">Log out</a></header>
+<nav id="tabs"><button data-t="live" class="on">🎥 Live</button><button data-t="features">🧩 Features</button><button data-t="draw">✏️ Zones</button><button data-t="events">📜 Events</button><button data-t="test">🧪 Test video / stream</button><button data-t="settings">⚙️ Settings</button></nav>
 <main>
-<section id="t_live" class="tab"><img id="live" alt="live stream" src=""><div class="hint" id="liveInfo"></div></section>
+<section id="t_live" class="tab"><img id="live" alt="Live picture" src=""><p class="hint" id="liveInfo"></p>
+  <div class="card" id="theftCard" hidden><h3>🔒 Theft: locked items</h3><p id="theftState"></p>
+    <div class="row"><button class="primary" id="thLock">🔒 Lock items now</button><button id="thUnlock">🔓 Unlock</button></div><div id="theftItems" class="items"></div></div>
+  <div class="card" id="workCard" hidden><h3>🧍 People</h3><div id="workPeople"></div></div></section>
 
-<section id="t_modules" class="tab" hidden><p class="hint">Toggle modules and edit settings. Saving writes config.yaml; the camera service hot-reloads it within ~2 s.</p><div id="modList"></div></section>
+<section id="t_features" class="tab" hidden><p class="hint">Changes are used by the camera within about 2 seconds.</p><div id="featList"></div></section>
 
 <section id="t_draw" class="tab" hidden>
-  <div class="row"><select id="drawMod"></select><select id="drawKind"><option value="zone">Add zone (polygon)</option><option value="line">Set line (2 points)</option></select>
-    <input id="zoneName" type="text" placeholder="Zone name" autocomplete="off"><button id="drawSnap">📸 New snapshot</button></div>
-  <div class="hint">Tap on the image to add points. Line = 2 taps. Zone = 3+ taps then “Save”.</div>
-  <div class="stage"><img id="snap" alt="snapshot"><canvas id="drawCv"></canvas></div>
+  <div class="row"><select id="drawMod"><option value="farm">🐄 Farm: zone</option><option value="work">🧍 Person &amp; work: zone</option><option value="theft">🔒 Theft: box around an item</option></select><input id="zoneName" type="text" placeholder="Name" autocomplete="off"><button id="drawSnap">📸 New picture</button></div>
+  <p class="hint" id="drawHelp"></p>
+  <div class="stage"><img id="snap" alt="Camera picture"><canvas id="drawCv"></canvas></div>
   <div class="row"><button id="drawUndo">Undo point</button><button id="drawClear">Clear points</button><button id="drawSave" class="primary">Save</button></div>
-  <div id="geomList"></div>
-</section>
-
-<section id="t_att" class="tab" hidden>
-  <div class="card"><h3>⚠️ Unknown faces queue</h3><p class="hint">Type the person's name and press Enter (or Save). The photo moves to known_faces/&lt;name&gt;/ and the camera re-encodes faces automatically.</p>
-    <datalist id="knownNames"></datalist><div id="unkList"></div><div class="row"><button id="unkRefresh">↻ Refresh</button></div></div>
-  <div class="card"><h3>Enroll photos</h3>
-    <form id="enrollForm" class="row"><input id="enName" type="text" name="name" placeholder="Name" autocomplete="off" required>
-      <input id="enFiles" type="file" name="photos" accept="image/*" multiple required><button class="primary">Upload</button></form><div id="enRes" class="hint"></div></div>
-  <div class="card"><h3>Known people</h3><div id="people"></div></div>
-  <div class="card"><h3>Attendance log</h3><div class="row"><select id="attDate"></select><a id="attCsv" class="btn">Export CSV</a></div>
-    <div class="tablewrap"><table><thead><tr><th>Name</th><th>IN</th><th>OUT</th></tr></thead><tbody id="attBody"></tbody></table></div></div>
-</section>
+  <div id="geomList"></div></section>
 
 <section id="t_events" class="tab" hidden>
-  <div class="row"><select id="evDate"></select><select id="evMod"><option value="">All modules</option></select>
-    <select id="evSev"><option value="">Any severity</option><option>info</option><option>warning</option><option>alert</option></select>
-    <input id="evQ" type="text" placeholder="Search" autocomplete="off"><a id="evCsv" class="btn">CSV</a></div>
-  <div id="evList"></div>
-</section>
-
-<section id="t_plates" class="tab" hidden>
-  <div class="row"><select id="plDate"></select><a id="plCsv" class="btn">Export CSV</a></div>
-  <div class="card"><h3>Vehicles inside</h3><div id="plInside"></div></div>
-  <div class="card"><h3>Watchlist</h3><form id="wlForm" class="row"><input id="wl" type="text" placeholder="MH12AB1234, DL3CAB0001" autocomplete="off"><button class="primary">Save</button></form></div>
-  <div class="card"><h3>Log</h3><div class="tablewrap"><table><thead><tr><th>Plate</th><th>Dir</th><th>Time</th><th>Conf</th></tr></thead><tbody id="plBody"></tbody></table></div></div>
-</section>
+  <div class="row"><select id="evDate"></select><select id="evMod"><option value="">All features</option><option value="farm">🐄 Farm</option><option value="theft">🔒 Theft</option><option value="work">🧍 Person &amp; work</option><option value="plates">🚗 Car plates</option></select>
+    <select id="evSev"><option value="">All</option><option value="alert">Alerts</option><option value="warning">Warnings</option><option value="info">Information</option></select>
+    <input id="evQ" type="text" placeholder="Search" autocomplete="off"><a id="evCsv" class="btn">Save CSV</a></div>
+  <div id="evList"></div></section>
 
 <section id="t_test" class="tab" hidden>
-  <div class="card"><h3>🧪 Test with a photo or video</h3>
-    <p class="hint">Runs the file through the same pipeline as the camera (enabled modules from config.yaml, detector, tracker, overlays) in a separate low-priority process. The live camera keeps running. Results go to a temp folder, not to your real events/attendance logs. Max 200 MB · jpg, png, mp4, avi, mov, mkv, webm.</p>
+  <div class="card"><label>Feature to test <select id="tFeature"><option value="farm">🐄 Farm</option><option value="theft">🔒 Theft</option><option value="work">🧍 Person &amp; work</option><option value="plates">🚗 Car plates</option></select></label>
+    <p class="hint">The live camera keeps running. Results go to a temporary folder, not to your event log.</p></div>
+  <div class="card"><h3>📁 Video or photo file</h3>
     <form id="testForm" class="row"><input type="file" id="tFile" name="file" accept="image/*,video/*,.mp4,.avi,.mov,.mkv,.webm" required>
-      <label class="chk">Repeat image frames <input type="number" name="frames" value="10" min="1" max="100" style="width:5em"></label>
       <label class="chk"><input type="checkbox" name="telegram" value="1"> Send Telegram alerts</label>
-      <button class="primary" id="tRun">▶ Run test</button><button type="button" id="tStop" hidden>■ Stop</button></form>
-    <div id="tDrop" class="hint" style="border:1px dashed #7aa2f7;border-radius:8px;padding:10px;text-align:center">…or drop a file here</div>
-    <div class="hint" id="tProg"></div><img id="tLive" alt="" style="width:100%;border-radius:10px;background:#000" hidden>
-    <div id="tRes"></div><details><summary class="hint">Process log</summary><pre id="tLog"></pre></details></div>
-  <div class="card"><h3>📡 Live stream test</h3>
-    <p class="hint">Paste an <b>RTSP</b> (IP camera), <b>HLS .m3u8</b>, <b>MJPEG</b> or <b>YouTube live</b> link — or pick a sample — and the Pi plays it through the same pipeline as the camera (enabled modules, detector, tracker, overlays) for the chosen time. Separate low-priority process: the live camera keeps running; results go to a temp folder; Telegram is off unless ticked. YouTube needs <code>yt-dlp</code> (<code>./venv/bin/pip install -U yt-dlp</code>).</p>
-    <div class="row"><select id="sSample"><option value="">— sample streams —</option></select></div>
-    <form id="streamForm" class="row"><input id="sUrl" type="text" placeholder="rtsp://user:pass@192.168.1.50:554/stream1  ·  https://…/playlist.m3u8  ·  https://www.youtube.com/watch?v=…" style="flex:1;min-width:18em" required autocomplete="off">
-      <label class="chk">Run for <input type="number" id="sDur" value="60" min="10" max="3600" style="width:5em"> s</label>
+      <button class="primary" id="tRun">▶ Start</button><button type="button" id="tStop" hidden>■ Stop</button></form>
+    <p class="hint" id="tProg"></p><img id="tLive" class="shot" alt="Test picture" hidden><div id="tRes"></div><details><summary class="hint">Program log</summary><pre id="tLog"></pre></details></div>
+  <div class="card"><h3>📡 Live stream</h3>
+    <div class="row"><select id="sSample"></select></div>
+    <form id="streamForm" class="row"><input id="sUrl" type="text" placeholder="rtsp://…, https://….m3u8, MJPEG or a YouTube link" required autocomplete="off">
+      <label class="chk">for <input type="number" id="sDur" value="60" min="10" max="3600" style="width:5em"> s</label>
       <label class="chk"><input type="checkbox" id="sTg" value="1"> Send Telegram alerts</label>
       <button class="primary" id="sRun">▶ Start</button><button type="button" id="sStop" hidden>■ Stop</button></form>
-    <div class="hint" id="sInfo"></div><div class="hint" id="sProg"></div><img id="sLive" alt="" style="width:100%;border-radius:10px;background:#000" hidden>
-    <div id="sRes"></div><details><summary class="hint">Process log</summary><pre id="sLog"></pre></details></div>
+    <p class="hint" id="sInfo"></p><p class="hint" id="sProg"></p><img id="sLive" class="shot" alt="Stream picture" hidden><div id="sRes"></div><details><summary class="hint">Program log</summary><pre id="sLog"></pre></details></div>
 </section>
 
 <section id="t_settings" class="tab" hidden>
-  <div class="card"><h3>Telegram</h3><form id="tgForm">
-    <label class="chk"><input type="checkbox" id="tgOn"> Enabled</label>
-    <label>Bot token <input id="tgTok" type="text" autocomplete="off" placeholder="123456:ABC..."></label>
-    <label>Chat id <input id="tgChat" type="text" autocomplete="off"></label>
-    <div class="row"><button class="primary">Save</button><button type="button" id="tgTest">Send test</button></div></form></div>
-  <div class="card"><h3>Camera &amp; detector</h3><p class="hint">Camera size/fps changes need “Save &amp; restart”.</p><div id="globalCfg"></div></div>
-  <div class="card"><h3>Dashboard</h3><label>Password (empty = none) <input id="webPw" type="password" autocomplete="new-password"></label>
-    <div class="row"><button id="webPwSave">Save password</button></div><p class="hint">Port changes need: sudo systemctl restart pi-motion-cam-web</p></div>
-</section>
-
-<section id="t_system" class="tab" hidden>
-  <div id="sys" class="grid"></div>
-  <div class="row"><button data-svc="start">▶ Start</button><button data-svc="stop">■ Stop</button><button data-svc="restart" class="primary">↻ Restart camera service</button></div>
-  <div class="row"><button id="logBtn">Show logs</button><select id="logN"><option>100</option><option selected>300</option><option>1000</option></select></div>
-  <pre id="logs"></pre>
-</section>
-</main>
-<div id="toasts"></div>
-<script src="/static/app.js?v=3"></script>
-<script src="/static/streamtest.js?v=3"></script>
-<script src="/static/occupancy.js?v=3"></script>
+  <div class="card"><h3>Telegram</h3><form id="tgForm"><label class="chk"><input type="checkbox" id="tgOn"> Send warnings and alerts with the photo</label>
+    <label>Bot token <input id="tgTok" type="text" autocomplete="off"></label><label>Chat ID <input id="tgChat" type="text" autocomplete="off"></label>
+    <div class="row"><button class="primary">Save</button><button type="button" id="tgTest">Send a test message</button></div></form></div>
+  <div class="card"><h3>Camera and detector</h3><form id="camForm">
+    <label>Camera <input id="camSrc" type="text" placeholder="picamera, 0 (USB), or rtsp://…"></label>
+    <label>Detector <select id="detModel"><option value="auto">Automatic for this computer</option><option value="accurate">Accurate (slower)</option><option value="fast">Fast (finds less)</option></select></label>
+    <label>Minimum confidence <input id="detConf" type="number" min="0.2" max="0.9" step="0.05"></label><div class="row"><button class="primary">Save and restart the camera</button></div></form></div>
+  <div class="card"><h3>Dashboard password</h3><div class="row"><input id="webPw" type="password" placeholder="Empty = no password" autocomplete="new-password"><button id="webPwSave">Save</button></div></div>
+  <div class="card"><h3>System</h3><div id="sys" class="grid"></div>
+    <div class="row"><button data-svc="start">▶ Start</button><button data-svc="stop">■ Stop</button><button data-svc="restart">↻ Restart camera</button><button id="logBtn">Show log</button></div><pre id="logs" hidden></pre></div></section>
+</main><div id="toasts"></div>
+<script src="/static/js/core.js?v=15"></script><script src="/static/js/live.js?v=15"></script><script src="/static/js/features.js?v=15"></script><script src="/static/js/zones.js?v=15"></script><script src="/static/js/events.js?v=15"></script><script src="/static/js/tests.js?v=15"></script><script src="/static/js/settings.js?v=15"></script>
 </body></html>

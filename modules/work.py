@@ -1,129 +1,93 @@
-"""Module 'work_activity' (Farm monitor): work is being done = people present + repetitive motion. Estimates the repeated-action rate
-from motion energy around the people and from each person's box going up/down/sideways, and reports e.g.
-'work in progress: ~24 repeated actions/min, 2 people'."""
-from collections import deque
-
+"""Feature 3, Person & work: people in a zone, repeated work with its type and rate, sitting, sleeping, idle time.
+Rules: posture.py (body position), personstate.py (activity and timers), workcycle.py (repetition)."""
+import cv2
 import numpy as np
 
-from .base import Module, Event, PERSON, point_in_poly, denorm
-from .workcycle import periodicity, resample
+from .base import AMBER, BLUE, GREEN, RED, Module, crop, draw_box, draw_tag, in_poly
+from .personstate import LABEL, N, PersonEngine
+from .posture import classify
 
-HZ, SPAN = 10, 12.0
-MIN_AMP = 0.08
-THR = {"high": 0.28, "medium": 0.4, "low": 0.55}
+COLOR = {"working": GREEN, "walking": BLUE, "active": BLUE, "standing": BLUE, "sitting": AMBER}      # everything else is red
+BONES = [(5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)]
 
 
-class WorkActivityModule(Module):
-    name = "work_activity"
+def dur(s):
+    s = round(s)
+    return f"{s} s" if s < 60 else f"{s // 60} min {s % 60} s"
+
+
+class WorkModule(Module):
+    name = "work"
 
     def __init__(self, cfg, ctx):
         super().__init__(cfg, ctx)
-        self.zones = cfg.get("zones", []) or []
-        self.thr = THR.get(cfg.get("sensitivity", "medium"), 0.4)
-        self.summary_s = float(cfg.get("summary_seconds", 60))
-        self.energy = deque()                                  # (ts, fraction of changed pixels around the people)
-        self.working, self.rate, self.people, self.total, self.work_s = False, 0.0, 0, 0.0, 0.0
-        self.recent, self.recent_s = [], []
-        self.since = self.last_good = self.last_a = self.last_sum = None
+        self.eng = PersonEngine(float(self.cfg.get("idle_seconds", 20)), float(self.cfg.get("sleep_seconds", 10)), self.cfg.get("sensitivity", "medium"))
+        self.live, self.turn, self.size, self.fed, self.kp, self.now = [], 0, (1, 1), 0.0, {}, 0.0
 
-    def _people(self, f):
-        w, h = f.size
-        return [t for t in f.tracks.values() if t.cls == PERSON and (not self.zones or any(point_in_poly(t.foot, denorm(z["points"], w, h)) for z in self.zones))]
+    def wants(self, cls, conf):
+        return min(conf, 0.35) if cls == "person" else None
 
-    def _energy(self, f, ppl):
-        if f.motion_mask is None or not ppl:
+    def on_frame(self, gray, ts):
+        if ts - self.fed < 0.06:
             return
-        lw, lh = f.lores_size
-        w, h = f.size
-        sx, sy = lw / float(w), lh / float(h)
-        x0 = min(t.box[0] - t.box[2] * .15 for t in ppl) * sx
-        y0 = min(t.box[1] - t.box[3] * .15 for t in ppl) * sy
-        x1 = max(t.box[0] + t.box[2] * 1.15 for t in ppl) * sx
-        y1 = max(t.box[1] + t.box[3] * 1.15 for t in ppl) * sy
-        roi = f.motion_mask[max(0, int(y0)):min(lh, int(y1) + 1), max(0, int(x0)):min(lw, int(x1) + 1)]
-        if roi.size:
-            if self.energy and f.ts - self.energy[-1][0] > 2:
-                self.energy.clear()
-            self.energy.append((f.ts, float(np.count_nonzero(roi)) / roi.size))
-            while self.energy and f.ts - self.energy[0][0] > SPAN:
-                self.energy.popleft()
-
-    def _analyse(self, f, ppl):
-        cands = []
-        if len(self.energy) > 15 and self.energy[-1][0] - self.energy[0][0] > 5:
-            r = periodicity(resample(list(self.energy), 1 / HZ), 1 / HZ, min_strength=self.thr)
-            if r:
-                cands.append({**r, "src": "region"})
-        for t in ppl:
-            h = [p for p in t.history if f.ts - p[0] < SPAN]
-            if len(h) < 10 or h[-1][0] - h[0][0] < 5:
-                continue
-            ref = h[-1][4] or 1.0
-            for fn in (lambda p: p[2] / p[4], lambda p: p[4] / ref, lambda p: p[1] / p[4], lambda p: p[3] / ref):
-                r = periodicity(resample([(p[0], fn(p)) for p in h], 1 / HZ), 1 / HZ, min_strength=self.thr)
-                if r and r["amp"] >= MIN_AMP:   # detector jitter on a standing person is a few % of the box; real work swings it by >= 8 %
-                    cands.append(r)
-        if not cands:
-            return None
-        top = max(cands, key=lambda c: c["strength"])
-        for k in (3, 2):   # a signal also repeats at 2x/3x its real period: a clearly-present candidate with period/k is the fundamental
-            f2 = next((c for c in sorted(cands, key=lambda c: -c["strength"]) if c.get("src") != "region" and abs(c["period"] * k - top["period"]) <= 0.12 * top["period"] and c["strength"] >= max(0.6, 0.5 * top["strength"])), None)
-            if f2:
-                return f2
-        return top
-
-    def _msg(self, prefix):
-        return f"{prefix}: ~{round(self.rate)} repeated actions/min, {self.people} {'person' if self.people == 1 else 'people'}"
+        self.fed = ts
+        kx, ky = gray.shape[1] / self.size[0], gray.shape[0] / self.size[1]
+        for s in list(self.eng.all.values()):
+            if ts - s.last < 2.5 and s.region:
+                x, y, w, h = s.region
+                x0, y0 = int(max(0, x * kx)), int(max(0, y * ky))
+                p = gray[y0:max(y0 + 2, int((y + h) * ky)), x0:max(x0 + 2, int((x + w) * kx))]
+                if p.size:
+                    self.eng.feed(s.id, ts, cv2.resize(p, (N, N), interpolation=cv2.INTER_AREA).astype(np.float32))
 
     def process(self, f):
+        self.now, self.size = f.ts, f.size
         if not self.active():
             return []
-        ppl = self._people(f)
-        self._energy(f, ppl)
-        if self.last_a is not None and f.ts - self.last_a < 1.0:
-            return []
-        dt = f.ts - self.last_a if self.last_a is not None else 0.0
-        self.last_a, self.people = f.ts, len(ppl)
-        if self.working:
-            self.work_s += dt
-        if not ppl:
-            self.since = None
-            if self.working and f.ts - self.last_good > 8:
-                return [self._stop("nobody in view")]
-            return []
-        self.since = self.since if self.since is not None else f.ts
-        if f.ts - self.since < 4:
-            return []
-        best = self._analyse(f, ppl)
-        if best:
-            self.recent = (self.recent + [best["rate"]])[-4:]
-            self.recent_s = (self.recent_s + [best["strength"]])[-4:]
-        else:
-            self.recent, self.recent_s = [], []
-        if best and not self.working and not (len(self.recent) >= 4 and max(self.recent) <= 1.3 * min(self.recent) and sum(self.recent_s) / len(self.recent_s) >= 0.6):
-            best = None   # noise has a different "rate" every second; real work keeps its rhythm
-        if best:
-            self.rate, self.last_good = best["rate"], f.ts
-            self.total += best["rate"] / 60.0 * dt
-        if best and not self.working:
-            self.working, self.last_sum, self.work_s = True, f.ts, 0.0
-            self.count("work_started")
-            return [Event(self.name, "work_started", self._msg("Work in progress"), "info")]
-        if self.working and best and f.ts - self.last_sum >= self.summary_s:
-            self.last_sum = f.ts
-            return [Event(self.name, "work_summary", self._msg("Work in progress") + f" | ~{round(self.total)} repeated actions so far", "info")]
-        if self.working and not best and f.ts - self.last_good > 8:
-            return [self._stop("no more repetitive motion")]
+        (W, H), zones = f.size, self.zones()
+
+        def inside(t):
+            x, y = t.foot(W, H)
+            return any(in_poly((x, min(y, 0.999)), z["points"]) or in_poly((x, y - t.box[3] / H * 0.35), z["points"]) for z in zones)
+        ppl = sorted((t for t in f.tracks if t.cls == "person" and t.hits > 1 and t.box[3] > H * 0.08 and inside(t)), key=lambda t: -t.box[2] * t.box[3])
+        # body points for at most 3 people per round; with more people they take turns
+        pick = ppl if len(ppl) <= 3 else [ppl[(self.turn + i) % len(ppl)] for i in range(3)]
+        self.turn += 3
+        kps = {t.id: self.ctx.nets.pose(f.image, t.box) for t in pick}
+        self.kp = {i: v for i, v in {**self.kp, **{i: (f.ts, k) for i, k in kps.items()}}.items() if f.ts - v[0] < 1.5}
+        events, self.live = self.eng.step(f.ts, [{"id": t.id, "box": t.box, "kp": kps.get(t.id), "posture": classify(kps[t.id], t.box, H) if t.id in kps else "unknown"} for t in ppl])
+        return [self._event(f.image, *e) for e in events]
+
+    def _event(self, img, kind, s, work):
+        who, idle, sleep = f"Person {s.no}", self.cfg.get("alert_idle", True), self.cfg.get("alert_sleep", True)
+        msg, sev = {
+            "work_started": lambda: (f"{who} started repeated work: {work['type']}, about {work['rate']:.0f} per minute", "info"),
+            "work_stopped": lambda: (f"{who} stopped working after {dur(work['good'] - work['since'])}: {work['type']}, about {work['actions']:.0f} repeats", "info"),
+            "sitting_idle": lambda: (f"{who} is sitting idle for {dur(s.idle_now)}", "alert" if idle else "info"),
+            "standing_idle": lambda: (f"{who} is standing idle for {dur(s.idle_now)}", "warning" if idle else "info"),
+            "lying_down": lambda: (f"{who} is lying down", "warning" if sleep else "info"),
+            "sleeping": lambda: (f"{who} is sleeping (lying still for {dur(s.idle_now)})", "alert" if sleep else "info")}[kind]()
+        return self.event(kind, msg, sev, track_id=s.id, crop=crop(img, s.box),
+                          data={"person": s.no, "state": s.state, "work": work["type"] if work else None, "rate": round(work["rate"]) if work else None})
+
+    def finish(self, ts):
         return []
 
-    def _stop(self, why):
-        self.working, self.rate = False, 0.0
-        return Event(self.name, "work_stopped", f"Work stopped ({why}) after {round(self.work_s)} s | ~{round(self.total)} repeated actions in total", "info")
+    def draw(self, img):
+        self.draw_zones(img, [f"{len(self.live)} {'person' if len(self.live) == 1 else 'people'}"] * 99)
+        for s in self.live:
+            if self.now - s.last > 2.5:
+                continue
+            if s.id in self.kp:
+                k = self.kp[s.id][1]
+                for a, b in BONES:
+                    if k[a][2] > 0.3 and k[b][2] > 0.3:
+                        cv2.line(img, tuple(int(v) for v in k[a][:2]), tuple(int(v) for v in k[b][:2]), (250, 139, 167), max(1, img.shape[1] // 500))
+            idle = f" {dur(s.idle_now)}" if s.idle_now > 3 and s.state != "working" else ""
+            draw_box(img, s.box, COLOR.get(s.state, RED), f"{s.no}: {LABEL[s.state]}{idle}", 1.3)
+            if s.state == "working":
+                draw_tag(img, f"{s.work['type']}, about {s.work['rate']:.0f} per minute", s.box[0], s.box[1] + s.box[3], GREEN)
 
     def summary(self):
-        return {**self.counts, "status": self._msg("work in progress").split(": ", 1)[1] if self.working else "no work detected",
-                "repeated_actions_total": round(self.total), "work_seconds": round(self.work_s)}
-
-    def reset_day(self):
-        super().reset_day()
-        self.total, self.work_s = 0.0, 0.0
+        return {**self.counts, "people": [{"no": s.no, "state": LABEL[s.state], "work": s.work["type"] if s.work else None, "rate": round(s.work["rate"]) if s.work else None,
+                                           "still_s": round(s.idle_now), "worked_s": round(s.work_s), "idle_s": round(s.idle_s)} for s in self.live]}

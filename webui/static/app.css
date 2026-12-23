@@ -22,3 +22,6 @@ pre{background:#000;padding:10px;border-radius:8px;max-height:60vh;overflow:auto
 #toasts{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;pointer-events:none;z-index:50}
 .toast{background:#2a3442;padding:10px 14px;border-radius:8px}.toast.err{background:#7a2a33}
 .cnt{background:#e0af68;color:#000;border-radius:10px;padding:0 6px;font-size:.75rem}
+.shot{width:100%;border-radius:10px;background:#000}.ev img.crop{width:90px;align-self:center}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}.items figure{margin:0;background:#0f1419;border:2px solid #2a3442;border-radius:8px;overflow:hidden;font-size:.8rem}.items img{width:100%;height:90px;object-fit:contain;background:#000}.items figcaption{padding:4px 6px}.items .moved,.items .missing{border-color:#f7768e}
+.chk{display:inline-flex;align-items:center;gap:8px;margin-right:12px}.feature details .chk{display:flex}.feature h3 .chk{font-size:1rem}input[type=checkbox]{width:20px;height:20px}

@@ -1,17 +1,11 @@
 venv/
 captures/*
 !captures/.gitkeep
-known_faces/*
-!known_faces/.gitkeep
-attendance/
 events.csv
 *.local.service
 __pycache__/
-unknown_faces/
-/models/
 events/
 summaries/
-plates/
 .web_secret
 .live/
 config.yaml.bak
@@ -22,3 +16,6 @@ tools/bin/
 tools/auto.crt
 tools/auto.key
 relay/.venv/
+test_out/
+docs/_t.mp4
+/models/

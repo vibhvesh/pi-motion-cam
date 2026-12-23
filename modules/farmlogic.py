@@ -1,90 +1,76 @@
-"""Farm boundary entry logic (pure; mirror of docs/js/farmlogic.js). Decides outside -> inside transitions of a foot-point with
-confirmation frames, edge-jitter hysteresis, id-switch hand-over and a per-zone cooldown. Animals already inside at start are not entries."""
+"""Farm boundary entry logic (mirror of docs/js/logic/farmlogic.js). Pure, times in seconds.
+
+An entry is a tracked animal or person whose feet go from outside a zone to inside. It needs confirm_in looks inside, and going out
+needs confirm_out looks outside, so jitter on the line counts once. A new track number at the same place inherits "already inside".
+Whoever is inside at the start did not enter: that is returned once as `already`."""
 import math
 
-LIVESTOCK = ["cow", "sheep", "horse"]
+from .base import in_poly
+
+CATTLE = ("cow", "sheep", "horse")     # buffalo and goats are reported as cow / sheep by the detector
+ANIMALS = ("dog", "cat", "bird", "bear", "elephant", "zebra", "giraffe")
+KINDS = ("cattle", "animal", "human")
 
 
-def kind_of(cls, cattle):
-    return "human" if cls == "person" else "cattle" if cls in cattle else None
+def kind_of(cls):
+    return "human" if cls == "person" else "cattle" if cls in CATTLE else "animal" if cls in ANIMALS else None
 
 
-def label_of(cls):
-    return "human" if cls == "person" else "livestock" if cls in LIVESTOCK else "animal"
-
-
-def in_poly(p, poly):
-    c = False
-    j = len(poly) - 1
-    for i in range(len(poly)):
-        xi, yi = poly[i]
-        xj, yj = poly[j]
-        if (yi > p[1]) != (yj > p[1]) and p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi:
-            c = not c
-        j = i
-    return c
+def zero():
+    return {k: 0 for k in KINDS}
 
 
 class FarmEngine:
-    def __init__(self, confirm_in=2, confirm_out=3, new_arrival_s=1.5, gap_s=3.0, inherit_s=8.0, inherit_dist=0.15):
-        self.k = dict(confirm_in=confirm_in, confirm_out=confirm_out, new_arrival_s=new_arrival_s, gap_s=gap_s, inherit_s=inherit_s, inherit_dist=inherit_dist)
+    def __init__(self, confirm_in=2, confirm_out=3, arrival=2.5, gap=5.0, inherit=6.0, inherit_dist=0.1):
+        self.k = dict(confirm_in=confirm_in, confirm_out=confirm_out, arrival=arrival, gap=gap, inherit=inherit, dist=inherit_dist)
         self.reset()
-        self.t0 = None
 
     def reset(self):
-        self.t0, self.last_tick = None, 0.0
-        self.states, self.last_in, self.recent = {}, [], []
+        self.t0, self.tick, self.told, self.states, self.last_in, self.recent = None, 0.0, False, {}, {}, []
 
-    def step(self, now, tracks, zones, cattle=LIVESTOCK, cooldown_s=30.0, kinds=None):
-        """tracks: [(id, cls, first_seen, (nx, ny))] normalised foot-points. Returns (entries, inside{cattle,human}, per_zone)."""
-        kinds = kinds or {"cattle": True, "human": True}
+    def step(self, now, tracks, zones, cooldown=4.0):
+        """tracks: [{id, cls, first, foot: (x, y)}] normalized -> {entries: [{track, zi, kind}], already, inside, per_zone}"""
         k = self.k
-        if self.t0 is None or now - self.last_tick > k["gap_s"]:
+        if self.t0 is None or now - self.tick > k["gap"]:
             self.reset()
             self.t0 = now
-        self.last_tick = now
-        entries, ids = [], {"cattle": set(), "human": set()}
-        per_zone = [{"cattle": 0, "human": 0} for _ in zones]
-        for tid, cls, first, foot in tracks:
-            kind = kind_of(cls, cattle)
+        self.tick = now
+        entries, ids, per = [], {q: set() for q in KINDS}, [zero() for _ in zones]
+        for t in tracks:
+            kind = kind_of(t["cls"])
             if not kind:
                 continue
             for zi, z in enumerate(zones):
-                key, ins = (tid, zi), in_poly(foot, z["points"])
+                key, ins = (t["id"], zi), in_poly(t["foot"], z["points"])
+                near = lambda p: math.dist(p, t["foot"]) < k["dist"]
                 s = self.states.get(key)
                 if s is None:
-                    arrived = ins and first - self.t0 > k["new_arrival_s"]
-                    if arrived and any(l["zi"] == zi and l["kind"] == kind and now - l["t"] < k["inherit_s"] and math.dist(l["p"], foot) < k["inherit_dist"] for l in self.last_in):
-                        arrived = False
-                    s = self.states[key] = {"st": "in" if ins and not arrived else "out", "n": 0}
-                if s["st"] == "out":
-                    if ins:
-                        s["n"] += 1
-                        if s["n"] >= k["confirm_in"]:
-                            s["st"], s["n"] = "in", 0
-                            dup = any(r["zi"] == zi and r["kind"] == kind and now - r["t"] < cooldown_s and math.dist(r["p"], foot) < k["inherit_dist"] for r in self.recent)
-                            if not dup and kinds.get(kind):
-                                self.recent.append({"zi": zi, "kind": kind, "p": foot, "t": now})
-                                entries.append({"id": tid, "cls": cls, "zi": zi, "kind": kind, "label": label_of(cls)})
-                    else:
-                        s["n"] = 0
-                elif not ins:
-                    s["n"] += 1
-                    if s["n"] >= k["confirm_out"]:
-                        s["st"], s["n"] = "out", 0
+                    arrived = ins and t["first"] - self.t0 > k["arrival"]
+                    if arrived and any(q == zi and kd == kind and now - tt < k["inherit"] and near(p) for (_, q), (kd, p, tt) in self.last_in.items()):
+                        arrived = False          # same animal, new number
+                    s = self.states[key] = {"in": bool(ins and not arrived), "n": 0}
+                if not s["in"]:
+                    s["n"] = s["n"] + 1 if ins else 0
+                    if s["n"] >= k["confirm_in"]:
+                        s.update({"in": True, "n": 0})
+                        if not any(q == zi and kd == kind and now - tt < cooldown and near(p) for q, kd, p, tt in self.recent):
+                            self.recent.append((zi, kind, t["foot"], now))
+                            entries.append({"track": t, "zi": zi, "kind": kind})
                 else:
-                    s["n"] = 0
-                if s["st"] == "in":
-                    ids[kind].add(tid)
-                    per_zone[zi][kind] += 1
-                    l = next((x for x in self.last_in if x["key"] == key), None)
-                    if l:
-                        l["p"], l["t"] = foot, now
-                    else:
-                        self.last_in.append({"key": key, "zi": zi, "kind": kind, "p": foot, "t": now})
-        if len(self.states) > 400:
-            for key in list(self.states)[:200]:
-                del self.states[key]
-        self.last_in = [l for l in self.last_in if now - l["t"] <= k["inherit_s"]]
-        self.recent = [r for r in self.recent if now - r["t"] <= max(cooldown_s, 1.0)]
-        return entries, {"cattle": len(ids["cattle"]), "human": len(ids["human"])}, per_zone
+                    s["n"] = 0 if ins else s["n"] + 1
+                    if s["n"] >= k["confirm_out"]:
+                        s.update({"in": False, "n": 0})
+                if s["in"]:
+                    ids[kind].add(t["id"])
+                    per[zi][kind] += 1
+                    self.last_in[key] = (kind, t["foot"], now)
+        for key in list(self.states)[:-400]:
+            del self.states[key]
+        self.last_in = {q: v for q, v in self.last_in.items() if now - v[2] <= k["inherit"]}
+        self.recent = [r for r in self.recent if now - r[3] <= max(cooldown, 1)]
+        inside, already = {q: len(v) for q, v in ids.items()}, None
+        if not self.told and now - self.t0 >= k["arrival"]:
+            self.told = True
+            if sum(inside.values()) > len(entries):
+                already = inside
+        return {"entries": entries, "already": already, "inside": inside, "per_zone": per}

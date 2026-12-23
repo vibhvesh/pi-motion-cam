@@ -1,49 +1,54 @@
-"""Module 'farm_boundary': cattle / livestock ENTRY alert + human entry log inside a boundary polygon (bottom-centre of the box)."""
-import cv2
-import numpy as np
+"""Feature 1, Farm: cattle, other animals and people entering a zone. Rules: farmlogic.py"""
+from .base import AMBER, GREEN, RED, Module, crop, draw_box, draw_tag
+from .farmlogic import KINDS, FarmEngine, kind_of, zero
 
-from .base import Module, Event, denorm, put_label
-from .farmlogic import FarmEngine, LIVESTOCK, kind_of, label_of
+COLOR = {"cattle": AMBER, "animal": (180, 126, 255), "human": GREEN}
 
 
-class FarmBoundaryModule(Module):
-    name = "farm_boundary"
+def people_text(c):
+    words = {"cattle": ("cattle", "cattle"), "animal": ("animal", "animals"), "human": ("person", "people")}
+    return ", ".join(f"{c[k]} {words[k][c[k] > 1]}" for k in KINDS if c[k]) or "nobody"
+
+
+class FarmModule(Module):
+    name = "farm"
 
     def __init__(self, cfg, ctx):
         super().__init__(cfg, ctx)
-        self.zones = cfg.get("zones", []) or []
-        self.cattle = list(cfg.get("cattle_classes", LIVESTOCK))
-        self.kinds = {"cattle": cfg.get("cattle_entry", True), "human": cfg.get("human_entry", True)}
-        self.cooldown = float(cfg.get("cooldown_seconds", 30))
-        self.engine = FarmEngine()
-        self.inside, self.per_zone, self.hit = {"cattle": 0, "human": 0}, [], {}
+        self.engine, self.inside, self.per, self.hits, self.seen, self.now = FarmEngine(), zero(), [], {}, [], 0.0
+        self.banner = ("", 0.0)
+
+    def wants(self, cls, conf):
+        k = kind_of(cls)
+        return None if k is None else conf if k == "human" else min(conf, 0.3)   # animals: still right most of the time at 0.3, and finds more
 
     def process(self, f):
-        if not self.active() or not self.zones:
+        self.now, self.seen = f.ts, [t for t in f.tracks if kind_of(t.cls)]
+        if not self.active():
             return []
-        w, h = f.size
-        tracks = [(t.id, t.cls, t.first_seen, (t.foot[0] / w, t.foot[1] / h)) for t in f.tracks.values() if kind_of(t.cls, self.cattle)]
-        entries, self.inside, self.per_zone = self.engine.step(f.ts, tracks, self.zones, self.cattle, self.cooldown, self.kinds)
-        ev = []
-        for e in entries:
-            zn, now = self.zones[e["zi"]].get("name", "Boundary"), f"now inside: {self.inside['cattle']} cattle, {self.inside['human']} people"
-            self.hit[e["id"]] = f.ts
-            if e["kind"] == "cattle":
-                self.count("cattle_entry")
-                ev.append(Event(self.name, "cattle_entry", f"{e['label'].capitalize()} entry: {e['cls']} #{e['id']} entered \"{zn}\" ({now})", "alert", e["id"]))
-            else:
-                self.count("human_entry")
-                ev.append(Event(self.name, "human_entry", f"Human entry: person #{e['id']} entered \"{zn}\" ({now})", "warning", e["id"]))
-        return ev
+        zones = self.zones()
+        r = self.engine.step(f.ts, [{"id": t.id, "cls": t.cls, "first": t.first, "foot": t.foot(*f.size), "t": t} for t in self.seen], zones,
+                             float(self.cfg.get("cooldown_seconds", 4)))
+        self.inside, self.per, out = r["inside"], r["per_zone"], []
+        if r["already"]:
+            out.append(self.event("already_inside", "Already inside at the start: " + people_text(r["already"])))
+        for e in r["entries"]:
+            t, z, kind = e["track"], zones[e["zi"]], e["kind"]
+            what = "Person" if kind == "human" else f"{kind.capitalize()} ({t['cls']})"
+            self.hits[t["id"]], self.banner = f.ts, (f"{kind.upper()} ENTRY", f.ts + 3.5)
+            out.append(self.event(f"{kind}_entry", f"{what} entered {'the picture' if z.get('full') else z.get('name', 'the zone')}. Inside now: {people_text(self.inside)}",
+                                  "alert" if self.cfg.get(f"alert_{kind}", True) else "info", track_id=t["id"], crop=crop(f.image, t["t"].box),
+                                  data={"cls": t["cls"], "zone": z.get("name")}))
+        self.hits = {i: t for i, t in self.hits.items() if f.ts - t < 10}
+        return out
 
     def draw(self, img):
-        h, w = img.shape[:2]
-        for i, z in enumerate(self.zones):
-            pts = np.array(denorm(z["points"], w, h), np.int32)
-            cv2.polylines(img, [pts], True, (0, 176, 255), 3)
-            pz = self.per_zone[i] if i < len(self.per_zone) else {"cattle": 0, "human": 0}
-            put_label(img, f"{z.get('name', 'Boundary')} cattle {pz['cattle']} people {pz['human']}", tuple(pts[0]), (0, 176, 255), 0.7)
-        put_label(img, f"Boundary: {self.inside['cattle']} cattle inside, {self.inside['human']} people inside", (20, img.shape[0] - 60), (255, 255, 255), 0.7)
+        self.draw_zones(img, [f"{c['cattle']} cattle, {c['animal']} animals, {c['human']} people" for c in self.per or [zero()] * 99])
+        for t in self.seen:
+            hit = self.now - self.hits.get(t.id, -99) < 4
+            draw_box(img, t.box, RED if hit else COLOR[kind_of(t.cls)], f"{t.cls} {t.score * 100:.0f}%", 1.6 if hit else 1)
+        if self.now < self.banner[1]:
+            draw_tag(img, self.banner[0], img.shape[1] * 0.38, 0, RED, 1.8)
 
     def summary(self):
-        return {**self.counts, "cattle_inside": self.inside["cattle"], "people_inside": self.inside["human"]}
+        return {**{f"{k}_entries": self.counts.get(f"{k}_entry", 0) for k in KINDS}, "inside": self.inside}
