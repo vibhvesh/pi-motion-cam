@@ -1,3 +1,5 @@
+> Results of versions before v15. Many of the features named here no longer exist.
+
 # Pi Motion Cam: YouTube test dataset and results (2026-11-05)
 
 All clips were run offline with `main.py --source` (FileSource, see `modules/filesource.py`). Environment: OpenCV 4.14 (venv), MobileNet-SSD detector (`detector.type: mobilenet_ssd`, confidence 0.35), no pose model, Telegram off.

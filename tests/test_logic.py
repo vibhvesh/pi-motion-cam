@@ -6,7 +6,7 @@ from modules.farmlogic import FarmEngine
 from modules.itemlock import ItemLock
 from modules.nets import Det
 from modules.personstate import PersonEngine
-from modules.platetext import Vote, normalize
+from modules.platetext import Vote, belongs, normalize
 from modules.posture import classify
 from modules.tracker import Tracker
 from modules.workcycle import periodicity
@@ -140,6 +140,13 @@ def test_plate_text():
     for a, b in (("GJ 06 AB 1234", "GJ06AB1234"), ("6J06AB1234", "GJ06AB1234"), ("MH12A81234", "MH12AB1234"), ("DL3CAF1234", "DL3CAF1234"), ("22BH1234AA", "22BH1234AA"), ("NB02X1234", "WB02X1234")):
         assert normalize(a) == (b, True)
     assert normalize("AB") is None and normalize("TRUCK") is None and normalize("KX58OAA")[1] is False
+
+
+def test_plate_belongs_to_the_right_vehicle():
+    back, front = (100, 100, 200, 200), (150, 230, 200, 200)             # the front car hides the lower part of the back one
+    assert belongs((225, 360, 50, 15), front, [back]) and not belongs((225, 360, 50, 15), back, [front])
+    assert belongs((175, 235, 50, 15), back, [front]) and not belongs((175, 235, 50, 15), front, [back])
+    assert not belongs((10, 10, 20, 8), back, [])
 
 
 def test_plate_vote():

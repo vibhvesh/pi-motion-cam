@@ -18,6 +18,13 @@ const SPlate = (() => {
     if (s.length === 9 || s.length === 10) { const v = coerce(s, 'DDLLDDDD' + 'L'.repeat(s.length - 8)); if (v && v.slice(2, 4) === 'BH') return { plate: v, indian: true }; }
     return /\d/.test(s) && s.length >= 5 ? { plate: s, indian: false } : null;
   }
+  // How badly a plate sits in a vehicle box (0 = perfect: in the middle, at about 70% of the height). Infinity = outside of it.
+  function fit(p, v) {
+    const x = (p[0] + p[2] / 2 - v[0]) / Math.max(v[2], 1), y = (p[1] + p[3] / 2 - v[1]) / Math.max(v[3], 1);
+    return x >= 0 && x <= 1 && y >= 0 && y <= 1.05 ? Math.abs(x - 0.5) + Math.abs(y - 0.7) : Infinity;
+  }
+  // In traffic the boxes overlap: is this the plate of this vehicle, or of another one in front of or behind it?
+  const belongs = (p, vehicle, others) => { const f = fit(p, vehicle); return f < Infinity && others.every(o => fit(p, o) >= f); };
   function vote({ minConf = 0.75, votes = 2, indianOnly = false } = {}) {
     const reads = new Map();
     return {
@@ -26,10 +33,10 @@ const SPlate = (() => {
         const r = reads.get(n.plate) || { ...n, n: 0, conf: 0 }; r.n++; r.conf = Math.max(r.conf, conf); reads.set(n.plate, r); return r;
       },
       // a text that is not a full Indian plate is often one with letters cut off: it needs two more equal reads
-      winner() { const w = [...reads.values()].sort((a, b) => b.n * b.conf + (b.indian ? 2 : 0) - a.n * a.conf - (a.indian ? 2 : 0))[0]; return w ? { ...w, sure: w.n >= votes + (w.indian ? 0 : 2) || w.indian && w.conf >= 0.93 } : null; },
+      winner() { const w = [...reads.values()].sort((a, b) => b.n * b.conf + (b.indian ? 2 : 0) - a.n * a.conf - (a.indian ? 2 : 0))[0]; return w ? { ...w, sure: w.n >= votes + (w.indian ? 0 : 2) || w.indian && w.conf >= 0.97 } : null; },
     };
   }
-  const api = { normalize, vote, STATES };
+  const api = { normalize, vote, belongs, STATES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

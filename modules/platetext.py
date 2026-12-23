@@ -48,6 +48,19 @@ def normalize(raw):
     return (s, False) if re.search(r"\d", s) and len(s) >= 5 else None
 
 
+def plate_fit(plate, vehicle):
+    """How badly a plate sits in a vehicle box (0 = perfect: in the middle, at about 70% of the height). None = outside of it."""
+    x = (plate[0] + plate[2] / 2 - vehicle[0]) / max(vehicle[2], 1)
+    y = (plate[1] + plate[3] / 2 - vehicle[1]) / max(vehicle[3], 1)
+    return abs(x - 0.5) + abs(y - 0.7) if 0 <= x <= 1 and 0 <= y <= 1.05 else None
+
+
+def belongs(plate, vehicle, others):
+    """In traffic the boxes overlap: is this the plate of `vehicle`, or of another one in front of or behind it?"""
+    fit = plate_fit(plate, vehicle)
+    return fit is not None and all((o := plate_fit(plate, b)) is None or o >= fit for b in others)
+
+
 class Vote:
     """Collects the reads of one vehicle and names the winner."""
 
@@ -57,13 +70,14 @@ class Vote:
     def add(self, raw, conf):
         n = normalize(raw)
         if not n or conf < self.min_conf * (0.8 if n[1] else 1) or self.indian_only and not n[1]:
-            return
+            return None
         r = self.reads.setdefault(n[0], {"plate": n[0], "indian": n[1], "n": 0, "conf": 0.0})
         r["n"], r["conf"] = r["n"] + 1, max(r["conf"], conf)
+        return r
 
     def winner(self):
         if not self.reads:
             return None
         # a text that is not a full Indian plate is often one with letters cut off: it needs two more equal reads
         w = max(self.reads.values(), key=lambda r: r["n"] * r["conf"] + 2 * r["indian"])
-        return {**w, "sure": w["n"] >= self.votes + (0 if w["indian"] else 2) or w["indian"] and w["conf"] >= 0.93}
+        return {**w, "sure": w["n"] >= self.votes + (0 if w["indian"] else 2) or w["indian"] and w["conf"] >= 0.97}

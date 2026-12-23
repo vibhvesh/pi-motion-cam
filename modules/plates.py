@@ -5,7 +5,7 @@ import re
 import cv2
 
 from .base import AMBER, BLUE, GREEN, RED, Module, crop, draw_box, draw_tag
-from .platetext import Vote
+from .platetext import Vote, belongs
 
 VEHICLES, TRIES = ("car", "truck", "bus", "motorcycle"), 12
 
@@ -31,6 +31,7 @@ class PlatesModule(Module):
 
     def process(self, f):
         self.now, now, (W, H), out = f.ts, f.ts, f.size, []
+        self.boxes = [(t.id, t.box) for t in f.tracks if t.cls in VEHICLES]
         if not self.active():
             return []
         for t in f.tracks:
@@ -57,6 +58,7 @@ class PlatesModule(Module):
     def _look(self, c, f):
         c.tries, c.next, (x, y, w, h) = c.tries + 1, f.ts + 0.25, c.box
         found = self.ctx.nets.plates(f.image, (x - w * 0.04, y - h * 0.04, w * 1.08, h * 1.1))
+        found = [r for r in found if belongs(r[1], c.box, [b for i, b in self.boxes if i != c.id])]
         if not found:
             return []
         score, p = found[0]
@@ -67,9 +69,12 @@ class PlatesModule(Module):
         if p[2] < 28:                                                    # under about 28 pixels wide no letter can be read
             return []
         text, conf = self.ctx.nets.ocr(f.image, (p[0] - p[2] * 0.02, p[1] - p[3] * 0.04, p[2] * 1.04, p[3] * 1.08))
+        cut = crop(f.image, p, 0.08)
         if q * conf > c.crop_q:
-            c.crop_q, c.crop = q * conf, crop(f.image, p, 0.08)
-        c.vote.add(text, conf)
+            c.crop_q, c.crop = q * conf, cut
+        r = c.vote.add(text, conf)
+        if r and q * conf > r.get("q", 0):                                 # the photo of a read must show that very plate
+            r.update(q=q * conf, crop=cut, view={"pic": f.image.copy(), "box": c.box, "plate": p, "q": q})
         win = c.vote.winner()
         c.text = win["plate"] if win else c.text
         return self._close(c) if win and win["sure"] else []
@@ -84,6 +89,7 @@ class PlatesModule(Module):
         again, c.done = bool(c.done), "plate_read" if ok else "plate_unreadable" if c.seen else "plate_missing"
         c.done_area, c.text, name = c.box[2] * c.box[3], w["plate"] if ok else None, c.cls.capitalize()
         if ok:
+            c.best, c.crop = w.get("view", c.best), w.get("crop", c.crop)
             if self.now - self.recent.get(w["plate"], -99) < 60:         # same car, new track number
                 return []
             self.recent[w["plate"]] = self.now

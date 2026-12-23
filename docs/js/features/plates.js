@@ -29,13 +29,15 @@
       }
       const todo = [...recs.values()].filter(r => r.last === now && now >= r.next && (!r.done || r.done !== 'plate_read' && r.box[2] * r.box[3] > 1.25 * r.doneArea)).sort((a, b) => a.tries - b.tries || b.area - a.area).slice(0, 2);
       for (const r of todo) {
-        r.tries++; r.next = now + 250; const [x, y, w, h] = r.box, found = await SEngine.plates(S.shot, SC.geo.src([x - w * 0.04, y - h * 0.04, w * 1.08, h * 1.1]), 0.3); if (!alive()) return; if (!found.length) continue;
-        const p = found[0], pb = SC.geo.view(p.box), q = p.score * p.box[2]; if (p.score >= 0.45) r.seen = true;
+        r.tries++; r.next = now + 250; const [x, y, w, h] = r.box, found = await SEngine.plates(S.shot, SC.geo.src([x - w * 0.04, y - h * 0.04, w * 1.08, h * 1.1]), 0.3); if (!alive()) return;
+        const others = tracks.filter(t => VEH.includes(t.cls) && t.id !== r.id).map(t => t.box), p = found.find(f => SPlate.belongs(SC.geo.view(f.box), r.box, others)); if (!p) continue;
+        const pb = SC.geo.view(p.box), q = p.score * p.box[2]; if (p.score >= 0.45) r.seen = true;
         if (q > (r.best.q || 0)) r.best = { pic: SEvents.frame(), box: r.box, plate: pb, q };
         if (p.box[2] < 28) continue;   // under ~28 pixels wide no letter can be read
         const o = await SEngine.ocr(S.shot, [p.box[0] - p.box[2] * 0.02, p.box[1] - p.box[3] * 0.04, p.box[2] * 1.04, p.box[3] * 1.08]); if (!alive()) return;
-        if (q * o.conf > r.cropQ) { r.cropQ = q * o.conf; r.crop = SEvents.crop(pb, 0.08); }
-        r.vote.add(o.text, o.conf); const win = r.vote.winner(); if (win) r.text = win.plate;
+        const cut = SEvents.crop(pb, 0.08), cq = q * o.conf; if (cq > r.cropQ) { r.cropQ = cq; r.crop = cut; }
+        const rd = r.vote.add(o.text, o.conf); if (rd && cq > (rd.q || 0)) Object.assign(rd, { q: cq, crop: cut, view: { pic: SEvents.frame(), box: r.box, plate: pb, q } });   // the photo of a read must show that very plate
+        const win = r.vote.winner(); if (win) r.text = win.plate;
         if (win?.sure) this.close(r);
       }
       for (const r of [...recs.values()]) {
@@ -48,6 +50,7 @@
       if (r.done && !ok) return; const again = !!r.done; r.done = ok ? 'plate_read' : r.seen ? 'plate_unreadable' : 'plate_missing'; r.doneArea = r.box[2] * r.box[3]; r.text = ok ? w.plate : null;
       if (!again) stats.vehicles++; if (ok) { stats.read++; if (again) stats.failed--; } else stats.failed++;
       if (ok) {
+        if (w.view) { r.best = w.view; r.crop = w.crop; }
         if (Date.now() - (recent.get(w.plate) || 0) < 60000) { stats.vehicles--; stats.read--; return; } recent.set(w.plate, Date.now());   // same car, new track number
         const hit = this.cfg.watch.toUpperCase().split(/[\s,;]+/).map(p => p.replace(/[^A-Z0-9]/g, '')).includes(w.plate);
         this.emit('plate_read', `${hit ? 'WATCHLIST: ' : ''}${name} ${w.plate}${w.sure ? '' : ' (please check)'}`, { sev: hit ? 'alert' : 'info', photo: photo(r, w.plate, true), crop: r.crop, data: { plate: w.plate, conf: Math.round(w.conf * 100), vehicle: r.cls, indian: w.indian } });
