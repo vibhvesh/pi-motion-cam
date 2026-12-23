@@ -18,7 +18,7 @@
       inside = r.inside; perZone = r.perZone;
       if (r.already) this.emit('already_inside', 'Already inside at the start: ' + this.count(r.already), {});
       for (const e of r.entries) {
-        const k = KIND[e.kind], z = zones[e.zi], what = e.track.cls === 'person' ? 'Person' : e.track.cls[0].toUpperCase() + e.track.cls.slice(1), on = this.cfg['alert' + k.name];
+        const k = KIND[e.kind], z = zones[e.zi], what = e.kind === 'human' ? 'Person' : k.name + ' (' + e.track.cls + ')', on = this.cfg['alert' + k.name];
         total[e.kind]++; hits.set(e.track.id, now); banner = { text: `${k.name.toUpperCase()} ENTRY`, until: now + 3500 };
         this.emit(e.kind + '_entry', `${what} entered ${z.full ? 'the picture' : z.name}. Inside now: ${this.count(inside)}`, { sev: on ? 'alert' : 'info', crop: SEvents.crop(e.track.t.box), data: { cls: e.track.cls, zone: z.name } });
       }
