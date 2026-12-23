@@ -62,3 +62,43 @@ def draw_anon(fr, t):
     if t < 8:
         d.ellipse([680, 278, 718, 316], fill=(150, 85, 35))          # coin-sized disc
 render("lock_anon", 16, draw_anon, bg=PLAIN)
+
+
+# ---- realistic pictures (AI-generated, tests/samples/gen_*.jpg), animated with OpenCV ----
+#   sit    a guard sits still: "sitting", then "sitting idle"          sleep   a man lies on a bench: "lying", then "sleeping"
+#   hammer the raised forearm swings once per second: repeated "hammering / hand work" at ~60/min
+#   noplate a real car (plates_01 frame) whose number plate was painted over: the marked photo must still be saved
+#   table  8 small tools; the light drops 12% in the first 6 s (no alert), at 9 s the phone is TAKEN and the scissors MOVE
+import cv2, numpy as np
+rng = np.random.default_rng(1)
+def load(n): return cv2.resize(cv2.imread(str(ROOT / f"samples/{n}.jpg")), (960, 540))
+def video(name, secs, frame, fps=FPS):
+    if ONLY and name not in ONLY: return
+    p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "960x540", "-r", str(fps), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(out / f"{name}.mp4")], stdin=subprocess.PIPE)
+    for i in range(int(secs * fps)):
+        f = frame(i / fps).astype(np.int16) + rng.integers(-3, 4, (540, 960, 1), dtype=np.int16)      # sensor noise
+        p.stdin.write(np.clip(f, 0, 255).astype(np.uint8).tobytes())
+    p.stdin.close(); p.wait(); print(out / f"{name}.mp4")
+def erase(img, x, y, w, h):
+    m = np.zeros(img.shape[:2], np.uint8); m[y:y + h, x:x + w] = 255; return cv2.inpaint(img, m, 5, cv2.INPAINT_TELEA)
+sit, slp = load("gen_sitting"), load("gen_sleeping")
+video("sit", 40, lambda t: sit)
+video("sleep", 30, lambda t: slp)
+ham = load("gen_hammer"); AX, AY, AW, AH = 392, 56, 80, 128           # forearm + hammer, elbow at the bottom left
+wall = erase(ham, AX, AY, AW, AH); mask0 = np.zeros((540, 960), np.uint8)
+diff = np.abs(ham.astype(int) - wall.astype(int)).max(2); mask0[AY:AY + AH, AX:AX + AW] = (diff[AY:AY + AH, AX:AX + AW] > 18) * 255
+mask0 = cv2.morphologyEx(mask0, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+def hammer(t):
+    a = -35 + 35 * math.cos(2 * math.pi * t); M = cv2.getRotationMatrix2D((435, 172), a, 1)
+    arm, m = cv2.warpAffine(ham, M, (960, 540)), cv2.warpAffine(mask0, M, (960, 540))[..., None] / 255.0
+    return wall * (1 - m) + arm * m
+video("hammer", 30, hammer)
+PL = Path("/workspace/pi-vision-data/clips/plates/plates_01_dyf5c1iX5Xc.mp4")
+if PL.exists():
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", "12", "-i", str(PL), "-frames:v", "1", str(tmp / "car.png")], check=True)
+    c = cv2.imread(str(tmp / "car.png")); c[470:550, 210:380] = (46, 44, 42); c = c[165:625, 60:490]; c[:150, 350:] = 120; bgc = np.full((540, 960, 3), 120, np.uint8); bgc[40:500, 265:695] = c
+    empty = np.full((540, 960, 3), 120, np.uint8)
+    video("noplate", 10, lambda t: bgc if 1 < t < 8 else empty)
+tab = load("gen_table"); PH, SC = (476, 172, 125, 125), (676, 196, 122, 138)
+gone = erase(erase(tab, *PH), *SC); x, y, w, h = SC; gone[y + 160:y + 160 + h, x + 65:x + 65 + w] = tab[y:y + h, x:x + w]
+video("table", 20, lambda t: (tab if t < 9 else gone) * (1 - 0.12 * min(1, t / 6)))

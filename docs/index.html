@@ -2,119 +2,77 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f1419">
-<title>Pi Motion Cam – Smart camera (web)</title>
+<title>Pi Motion Cam</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head><body>
-<header>
-  <h1>📷 Pi Motion Cam <small>web <span id="ver">v14</span></small></h1>
-  <button id="unkBadge" class="badge" hidden>⚠️ <b id="unkCount">0</b> unknown</button>
-  <span id="beBadge" class="badge" title="Object-detector backend">🧠 —</span>
-  <span id="status">Idle</span>
-</header>
-<div id="toasts"></div>
+<header><h1>📷 Pi Motion Cam <small id="ver">v15</small></h1><span id="model" class="pill" title="Detector model"></span></header>
+<div id="toasts" aria-live="polite"></div>
 <main>
-<section class="card stagecard">
-  <div class="stage" id="stage"><video id="video" playsinline muted></video><canvas id="fileCanvas" hidden></canvas><div id="dropHint" hidden>Drop an image or video to test</div><canvas id="overlay"></canvas>
-  </div>
+<nav id="features" aria-label="Choose what to watch"></nav>
+
+<section class="card">
+  <div class="stage" id="stage"><video id="video" playsinline muted></video><canvas id="fileCanvas" hidden></canvas><canvas id="overlay"></canvas>
+    <p id="empty">Choose a camera, a video file or a live stream.</p></div>
   <div class="editbar" id="editBar" hidden><span id="editMsg"></span><button id="editUndo">Undo</button><button id="editDone" class="primary">Done</button><button id="editCancel">Cancel</button></div>
-
-  <div class="row ctrl">
-    <button id="startBtn" class="primary">▶ Start camera</button><button id="stopBtn" hidden>■ Stop</button>
-    <button id="flipBtn" title="Switch front/back camera">🔄 Flip</button><button id="snapBtn">📸 Snapshot</button>
-    <label class="btn" title="Run a photo or video through the modules">📁 Test with file<input type="file" id="testFile" accept="image/*,video/*,.mp4,.webm,.mov,.m4v" hidden></label>
-    <button id="streamBtn" title="Analyse a live network stream (HLS / MJPEG / mp4 URL)">📡 Stream URL</button>
+  <div class="sources" id="sources">
+    <button id="startBtn">📷 Camera</button>
+    <label class="btn" tabindex="0">📁 Video file<input type="file" id="testFile" accept="video/*,image/*,.mp4,.webm,.mov,.m4v"></label>
+    <button id="streamBtn">📡 Live stream</button>
   </div>
-  <div id="streamPanel" class="filepanel" hidden>
-    <div class="row"><select id="streamSample"><option value="">— sample live streams —</option></select></div>
-    <div class="row"><input id="streamUrl" type="url" placeholder="https://…/playlist.m3u8  ·  http://camera/mjpg/video.mjpg  ·  https://…/clip.mp4" autocomplete="off" >
-      <button id="streamGo" class="primary">▶ Play &amp; analyse</button><button id="streamStop" hidden>■ Stop</button><button id="streamClose">✕</button></div>
-    <p class="hint" id="streamInfo">Paste a <b>YouTube live</b> link, <b>RTSP</b>, <b>HLS (.m3u8)</b>, <b>MJPEG</b> or <b>mp4</b> URL, or pick a sample. CORS-enabled HLS/MJPEG/mp4 play directly; YouTube, RTSP and streams without CORS go through the free relay server automatically (first use may take up to a minute to wake it). Events are marked <code>source=stream:&lt;host&gt;</code>.</p>
-    <details class="hint"><summary>Relay server</summary><input id="relayUrl" type="url" autocomplete="off" style="width:100%"> <span>Leave empty for the default. Self-host: <code>relay/</code> in the GitHub repo (Docker).</span></details>
-    <div id="streamResults"></div>
+  <div class="sources" id="running" hidden><button id="stopBtn" class="stop">■ Stop</button><button id="pauseBtn" hidden>⏸ Pause</button><button id="flipBtn" hidden>🔄 Flip camera</button></div>
+  <div id="streamPanel" class="inner" hidden>
+    <select id="streamSample" aria-label="Sample live streams"><option value="">Sample live streams</option></select>
+    <input id="streamUrl" type="url" placeholder="Paste a YouTube, RTSP, .m3u8, MJPEG or .mp4 link" autocomplete="off">
+    <div class="row"><button id="streamGo" class="primary">▶ Play and watch</button><button id="streamStop" hidden>■ Stop</button><button id="streamClose">Close</button></div>
+    <p class="hint" id="streamInfo">YouTube, RTSP and streams that block web pages go through the relay server. Its first start can take a minute.</p>
+    <details><summary>Relay server</summary><input id="relayUrl" type="url" autocomplete="off"><p class="hint">Leave empty for the default.</p></details>
   </div>
-  <div id="filePanel" class="filepanel" hidden>
-    <div class="row"><b id="fileName"></b><span class="hint">Results are marked <code>source=file:…</code> in Events.</span><button id="fileBack">📷 Back to camera</button></div>
-    <div class="row" id="vidCtl" hidden><button id="vidPlay">⏸ Pause</button><input type="range" id="vidSeek" min="0" max="1000" value="0" step="1"><span id="vidTime" class="hint">0:00</span>
-      <label class="inl">Speed <select id="vidSpeed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label></div>
-    <div class="row" id="imgCtl" hidden><label class="inl">Repeat frames <input type="number" id="imgFrames" class="inl" min="1" max="100" value="10"></label><button id="imgRerun">↻ Run again</button></div>
-    <label class="chk"><input type="checkbox" id="testTg"> Send Telegram alerts for test files (off by default)</label>
-    <div id="fileResults"></div>
-  </div>
-  <div class="hint" id="liveStats">Camera off</div>
+  <p id="status">Ready</p><p id="liveStats" class="hint"></p>
 </section>
 
-<nav class="tabs">
-  <button data-tab="tabModules" class="on">🧩 Modules</button><button data-tab="tabEvents">📜 Events <span id="evCount" class="cnt">0</span></button>
-  <button data-tab="tabSummary">📊 Summary</button><button data-tab="tabSettings">⚙️ Settings</button>
-</nav>
+<section class="card" id="panelCard"><h2 id="panelTitle"></h2><div id="panel"></div></section>
 
-<section class="tab" id="tabModules">
-  <p class="hint">Turn modules on with the switch; tap a module to open its settings. Draw lines/zones by tapping on the video.</p>
-  <div id="modList"></div>
-  <p class="hint">PPE (helmet/vest) detection is not included: no small, openly licensed browser model is readily available.</p>
-</section>
-
-<section class="tab card" id="tabEvents" hidden>
-  <div class="row"><select id="evFilter"></select><button id="evCsv">Export CSV</button><button id="evClear">Clear</button></div>
+<section class="card">
+  <div class="head"><h2>Events <span id="evCount" class="pill">0</span></h2><button id="evCsv" class="small">Save CSV</button><button id="evClear" class="small">Clear</button></div>
   <div id="evList"></div>
 </section>
 
-<section class="tab card" id="tabSummary" hidden>
-  <h2>Today</h2><div id="sumBody"></div>
-  <div class="row"><button id="sumJson">Export JSON</button><button id="sumCsv">Export CSV</button><button id="sumTg">Send to Telegram</button></div>
-  <label class="chk"><input type="checkbox" id="sumAuto"> Auto-send daily summary to Telegram at <input type="time" id="sumTime" class="inl"> (while this page is open)</label>
-</section>
-
-<section class="tab card" id="tabSettings" hidden>
-  <h2>Detection</h2><div id="gFields"></div>
-  <label>Detector backend <select id="gBackend"><option value="auto">Auto (WebGL → WASM → CPU)</option><option value="webgl">WebGL (GPU)</option><option value="wasm">WASM (CPU, fast)</option><option value="cpu">CPU (slowest, safest)</option></select> <span class="hint" id="gBackendNow"></span></label>
-  <label>Night mode <select id="gNight"><option value="auto">Auto (when dark)</option><option value="on">Always on</option><option value="off">Off</option></select></label>
-  <p class="hint">Night mode brightens frames before detection and lowers the confidence threshold — useful for farm/perimeter watching at dusk.</p>
-  <label class="chk"><input type="checkbox" id="gSound"> Beep + vibrate on alerts</label>
-  <h2>Telegram</h2>
-  <p class="hint">Stored only in this browser. Each module has its own Telegram switch and cooldown.</p>
-  <input id="tgToken" placeholder="Bot token"><input id="tgChat" placeholder="Chat ID"><button id="tgTest">Send test message</button>
-  <h2>Configuration</h2>
-  <div class="row"><button id="cfgExport">Export web config</button><label class="btn">Import<input type="file" id="cfgImport" accept=".json" hidden></label><button id="cfgPi">Export Pi config (YAML)</button><button id="cfgReset">Reset</button></div>
-  <p class="hint">"Export Pi config" turns your web settings, lines and zones into the <code>modules:</code> section of the Raspberry Pi <code>config.yaml</code>.</p>
-</section>
+<details class="card" id="settings"><summary>⚙️ Settings</summary>
+  <label>Detector <select id="gModel"><option value="auto">Automatic for this device</option><option value="accurate">Accurate (slower)</option><option value="fast">Fast (finds less)</option></select></label>
+  <label>Minimum confidence <b id="gConfV"></b><input type="range" id="gConf" min="0.2" max="0.8" step="0.05"></label>
+  <label>Night mode <select id="gNight"><option value="auto">Automatic when dark</option><option value="on">Always on</option><option value="off">Off</option></select></label>
+  <label class="chk"><input type="checkbox" id="gSound"> Sound and vibration on alerts</label>
+  <h3>Telegram alerts</h3>
+  <label class="chk"><input type="checkbox" id="tgOn"> Send warnings and alerts with the photo</label>
+  <input id="tgToken" placeholder="Bot token" autocomplete="off"><input id="tgChat" placeholder="Chat ID" autocomplete="off"><button id="tgTest">Send a test message</button>
+  <h3>Raspberry Pi / Linux</h3>
+  <button id="cfgPi">Save my zones and settings for the Pi (YAML)</button>
+</details>
 </main>
-<footer>All processing happens locally in your browser. <a href="https://github.com/vibhvesh/pi-motion-cam">Raspberry Pi version on GitHub</a></footer>
-<script src="vendor/tf.min.js?v=14"></script>
-<script src="vendor/tf-backend-wasm.min.js?v=14"></script>
-<script src="vendor/coco-ssd.min.js?v=14"></script>
-<script src="vendor/pose-detection.min.js?v=14"></script>
-<script src="vendor/tesseract/tesseract.min.js?v=14"></script>
-<script src="js/lockwatch.js?v=14"></script>
-<script src="js/lockanon.js?v=14"></script>
-<script src="js/occlearn.js?v=14"></script>
-<script src="js/workcycle.js?v=14"></script>
-<script src="js/farmlogic.js?v=14"></script>
-<script src="js/core.js?v=14"></script>
-<script src="js/lockmodule.js?v=14"></script>
-<script src="js/modules/attendance.js?v=14"></script>
-<script src="js/modules/counter.js?v=14"></script>
-<script src="js/modules/zone.js?v=14"></script>
-<script src="js/modules/fall.js?v=14"></script>
-<script src="js/modules/fight.js?v=14"></script>
-<script src="js/modules/perimeter.js?v=14"></script>
-<script src="js/modules/farm.js?v=14"></script>
-<script src="js/modules/loiter.js?v=14"></script>
-<script src="js/modules/occupancy.js?v=14"></script>
-<script src="js/modules/animal.js?v=14"></script>
-<script src="js/modules/vehicle.js?v=14"></script>
-<script src="js/modules/locked.js?v=14"></script>
-<script src="js/modules/equipment.js?v=14"></script>
-<script src="js/modules/work.js?v=14"></script>
-<script src="js/modules/scene.js?v=14"></script>
-<script src="js/modules/plates.js?v=14"></script>
-<script src="js/modules/motion.js?v=14"></script>
-<script src="vendor/hls.min.js?v=14"></script>
-<script src="js/relay.js?v=14"></script>
-<script src="js/stream.js?v=14"></script>
-<script src="js/ui.js?v=14"></script>
-<script src="js/presets.js?v=14"></script>
-<script src="js/streamui.js?v=14"></script>
-<script src="js/layout.js?v=14"></script>
+<dialog id="photoDlg"><img id="photoImg" alt="Event photo"><p id="photoMsg"></p><div class="row"><a id="photoSave" class="btn primary" download>Save photo</a><button id="photoClose">Close</button></div></dialog>
+<footer>Everything is processed on this device. <a href="https://github.com/vibhvesh/pi-motion-cam">Pi and Linux version</a></footer>
+<script src="vendor/hls.min.js?v=15"></script>
+<script src="js/logic/tracker.js?v=15"></script>
+<script src="js/logic/farmlogic.js?v=15"></script>
+<script src="js/logic/itemlock.js?v=15"></script>
+<script src="js/logic/workcycle.js?v=15"></script>
+<script src="js/logic/posture.js?v=15"></script>
+<script src="js/logic/personstate.js?v=15"></script>
+<script src="js/logic/platetext.js?v=15"></script>
+<script src="js/core/core.js?v=15"></script>
+<script src="js/core/store.js?v=15"></script>
+<script src="js/core/events.js?v=15"></script>
+<script src="js/core/draw.js?v=15"></script>
+<script src="js/core/engine.js?v=15"></script>
+<script src="js/core/pipeline.js?v=15"></script>
+<script src="js/core/relay.js?v=15"></script>
+<script src="js/core/stream.js?v=15"></script>
+<script src="js/core/controls.js?v=15"></script>
+<script src="js/features/farm.js?v=15"></script>
+<script src="js/features/theft.js?v=15"></script>
+<script src="js/features/work.js?v=15"></script>
+<script src="js/features/plates.js?v=15"></script>
+<script src="js/core/streamui.js?v=15"></script>
+<script src="js/ui.js?v=15"></script>
 </body></html>
